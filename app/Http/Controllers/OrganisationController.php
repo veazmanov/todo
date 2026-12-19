@@ -11,16 +11,20 @@ use Illuminate\View\View;
 
 class OrganisationController extends Controller
 {
-    public function order(Request $request, ?TodoList $list = null): Response
+    public function order(Request $request, ?TodoList $list = null, ?Task $project = null): Response
     {
         abort_if($list && $list->user_id !== $request->user()->id, 404);
+        abort_if($project && (! $project->is_project || $project->todo_list_id !== $list?->id), 404);
         $ids = $request->validate([
             'ids' => ['required', 'array', 'list'],
             'ids.*' => ['integer', 'distinct'],
         ])['ids'];
 
-        DB::transaction(function () use ($request, $list, $ids) {
+        DB::transaction(function () use ($request, $list, $project, $ids) {
             $query = $list ? $list->openTasks() : $request->user()->todoLists()->whereNull('system_key');
+            if ($project) {
+                $query = $project->subtasks()->visible()->whereNull('completed_at');
+            }
             $rows = $query->lockForUpdate()->get()->keyBy('id');
             $requested = array_map('intval', $ids);
             sort($requested);
@@ -55,6 +59,7 @@ class OrganisationController extends Controller
         } elseif ($term !== '') {
             $tasks->where(function ($q) use ($pattern) {
                 $q->whereRaw("tasks.title LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("tasks.goal LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("tasks.notes LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("todo_lists.name LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("tasks.tags LIKE ? ESCAPE '!'", [$pattern]);

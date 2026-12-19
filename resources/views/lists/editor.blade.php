@@ -4,13 +4,21 @@
     <form @submit.prevent="save($el)" class="p-6 flex flex-col gap-5">
         @csrf
         <div class="flex items-center justify-between">
-            <h2 id="editor-heading" class="text-lg font-semibold" x-text="editing ? 'Task details' : 'Quick capture'"></h2>
+            <h2 id="editor-heading" class="text-lg font-semibold" x-text="project ? 'Project details' : (converting ? 'Create project' : (editing ? 'Task details' : 'Quick capture'))"></h2>
             <button type="button" class="td-btn td-btn-ghost" aria-label="Close" :disabled="saving"
                 @click="$refs.editor.close()">×</button>
         </div>
         <label class="text-sm">Title
             <input x-ref="title" x-model="title" name="title" required maxlength="255" autofocus
                 placeholder="What’s on your mind?" class="td-input mt-2">
+        </label>
+        <button type="button" class="td-btn td-btn-ghost self-start" x-show="editing && !project"
+            @click="converting = !converting; if (converting) $nextTick(() => $refs.goal.focus())"
+            x-text="converting ? 'Keep as task' : 'Convert to project'"></button>
+        <label x-show="project || converting" class="text-sm font-semibold">Goal
+            <textarea name="goal" x-ref="goal" x-model="goal" rows="3" maxlength="2000"
+                :disabled="!project && !converting" placeholder="What should be true when this project is finished?"
+                class="td-input mt-2 resize-y font-normal"></textarea>
         </label>
         <label class="text-sm">Notes
             <textarea name="notes" x-model="notes" maxlength="2000" :rows="editing ? 5 : 3"
@@ -42,7 +50,7 @@
         <div class="flex justify-end gap-2">
             <button type="button" class="td-btn td-btn-ghost" :disabled="saving" @click="$refs.editor.close()">Cancel</button>
             <button type="submit" class="td-btn td-btn-solid" :disabled="saving"
-                x-text="saving ? 'Saving…' : (editing ? 'Save changes' : 'Add task')"></button>
+                x-text="saving ? 'Saving…' : (converting ? 'Create project' : (editing ? 'Save changes' : 'Add task'))"></button>
         </div>
     </form>
 </dialog>

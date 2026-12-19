@@ -26,7 +26,7 @@ class TodoListController extends Controller
         $lists = $request->user()->todoLists()
             ->whereNull('system_key')
             ->withCount(['openTasks', 'completedTasks'])
-            ->withMax(['tasks as last_task_added_at' => fn ($q) => $q->visible()], 'created_at')
+            ->withMax(['tasks as last_task_added_at' => fn ($q) => $q->whereNull('parent_id')->visible()], 'created_at')
             ->withCasts(['last_task_added_at' => 'datetime'])
             ->with(['openTasks' => fn ($query) => $query->limit(3)])
             ->get()
@@ -44,8 +44,8 @@ class TodoListController extends Controller
 
         return view('lists.show', [
             'list' => $list,
-            'openTasks' => $list->openTasks()->get(),
-            'completedTasks' => $list->completedTasks()->reorder('completed_at', 'desc')->get(),
+            'openTasks' => $list->openTasks()->withProgress()->get(),
+            'completedTasks' => $list->completedTasks()->withProgress()->reorder('completed_at', 'desc')->get(),
         ]);
     }
 

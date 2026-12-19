@@ -20,7 +20,14 @@
                         <a class="hover:underline" href="{{ route('lists.show', $task->list) }}">{{ $task->list->name }}</a>
                         @if ($task->isComplete()) · Completed @endif
                     </div>
+                    @if ($task->is_project)
+                        <a class="font-semibold hover:underline" href="{{ $task->taskUrl() }}">Project · {{ $task->title }}</a>
+                    @else
                     <p class="{{ $task->isComplete() ? 'line-through' : '' }}">{{ $task->title }}</p>
+                    @endif
+                    @if ($task->parent_id)
+                        <a class="text-xs underline" href="{{ $task->containerUrl() }}">Parent project</a>
+                    @endif
                     @include('lists.tags')
                 </div>
                 @include('lists.details-button')

@@ -8,6 +8,9 @@ Alpine.data('taskEditor', () => ({
     shortcutLabel: /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K',
     editing: false,
     title: '',
+    project: false,
+    converting: false,
+    goal: '',
     notes: '',
     tags: '',
     remindOn: '',
@@ -32,7 +35,10 @@ Alpine.data('taskEditor', () => ({
         this.editTask({ title: '', notes: '', url: null });
     },
 
-    editTask({ title, notes, url, tags = '', remind = '', email, list }) {
+    editTask({ title, notes, url, tags = '', remind = '', email, list, project, goal = '' }) {
+        this.project = project === '1';
+        this.converting = false;
+        this.goal = goal;
         this.tags = tags;
         this.remindOn = remind;
         this.emailReminder = email === '1';
@@ -57,6 +63,7 @@ Alpine.data('taskEditor', () => ({
         this.error = '';
         const data = new FormData(form);
         if (this.editing) {
+            if (this.converting) data.set('convert', '1');
             data.set('_method', 'PATCH');
             data.set('todo_list_id', this.$refs.destination.selectedOptions[0].dataset.id);
         }
@@ -69,7 +76,8 @@ Alpine.data('taskEditor', () => ({
             });
             const result = await response.json();
             if (response.ok && result.saved) {
-                window.location.reload();
+                if (result.redirect) window.location.assign(result.redirect);
+                else window.location.reload();
                 return;
             }
             this.error = response.status === 422 ? result.message : 'Unable to save. Check your session and try again.';

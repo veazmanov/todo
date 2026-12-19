@@ -20,6 +20,6 @@ class TaskReminder extends Notification
         return (new MailMessage)
             ->subject('Your To-Do reminder')
             ->line(e($this->task->title))
-            ->action('Open task', route('lists.show', $this->task->todo_list_id).'#task-'.$this->task->id);
+            ->action('Open task', $this->task->taskUrl());
     }
 }

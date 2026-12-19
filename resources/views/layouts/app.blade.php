@@ -122,7 +122,7 @@
                     <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
                         <h2 class="font-semibold mb-1">Reminders · {{ $due->count() }}</h2>
                         @foreach ($due as $item)
-                            <a class="block py-1 hover:underline break-words" href="{{ route('lists.show', $item->todo_list_id) }}#task-{{ $item->id }}">{{ $item->title }}</a>
+                            <a class="block py-1 hover:underline break-words" href="{{ $item->taskUrl() }}">{{ $item->title }}</a>
                         @endforeach
                     </div>
                 </section>

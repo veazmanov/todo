@@ -22,6 +22,10 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::patch('/lists/{list}', [TodoListController::class, 'update'])->name('lists.update');
     Route::delete('/lists/{list}', [TodoListController::class, 'destroy'])->name('lists.destroy');
 
+    Route::get('/projects/{project}', [TaskController::class, 'project'])->name('projects.show');
+    Route::post('/lists/{list}/projects/{project}/tasks', [TaskController::class, 'store'])->name('projects.store');
+    Route::patch('/order/tasks/{list}/projects/{project}', [OrganisationController::class, 'order'])->name('projects.order');
+
     Route::post('/lists/{list}/tasks', [TaskController::class, 'store'])->name('tasks.store');
     Route::patch('/tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
     Route::patch('/tasks/{task}/toggle', [TaskController::class, 'toggle'])->name('tasks.toggle');

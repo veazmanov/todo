@@ -7,18 +7,38 @@ use App\Models\TodoList;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class TaskController extends Controller
 {
-    public function store(Request $request, TodoList $list): RedirectResponse|JsonResponse
+    public function project(Request $request, Task $project): View
+    {
+        $this->authorizeTask($request, $project);
+        abort_unless($project->is_project, 404);
+
+        return view('lists.show', [
+            'list' => $project->list,
+            'project' => $project,
+            'openTasks' => $project->subtasks()->visible()->whereNull('completed_at')->withProgress()->get(),
+            'completedTasks' => $project->subtasks()->visible()->whereNotNull('completed_at')->withProgress()->reorder('completed_at', 'desc')->get(),
+        ]);
+    }
+
+    public function store(Request $request, TodoList $list, ?Task $project = null): RedirectResponse|JsonResponse
     {
         $this->authorizeList($request, $list);
 
         $validated = $this->fields($request);
 
-        $nextPosition = ($list->tasks()->max('position') ?? -1) + 1;
+        abort_if($project && (! $project->is_project || $project->todo_list_id !== $list->id), 404);
+        $siblings = $project ? $project->subtasks() : $list->tasks()->whereNull('parent_id');
+        $nextPosition = ($siblings->max('position') ?? -1) + 1;
 
-        $list->tasks()->create([...$validated, 'position' => $nextPosition]);
+        $list->tasks()->create([...$validated, 'position' => $nextPosition, 'parent_id' => $project?->id]);
+        if ($project) {
+            return redirect()->route('projects.show', $project);
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['saved' => true], 201);
@@ -33,10 +53,20 @@ class TaskController extends Controller
 
         $validated = $this->fields($request);
 
+        $convert = $request->boolean('convert');
+        if ($convert && ! $task->is_project) {
+            $task->is_project = true;
+            $task->completed_at = null;
+        }
+        if ($task->is_project) {
+            $validated += $request->validate(['goal' => ['nullable', 'string', 'max:2000']]);
+        }
+
         if ($request->has('todo_list_id')) {
             $request->validate(['todo_list_id' => ['integer', 'min:1']]);
             $destination = $request->user()->todoLists()->findOrFail($request->integer('todo_list_id'));
             if ($destination->id !== $task->todo_list_id) {
+                $task->parent_id = null;
                 $task->list()->associate($destination);
                 $task->position = ($destination->tasks()->max('position') ?? -1) + 1;
             }
@@ -46,13 +76,31 @@ class TaskController extends Controller
         if ($task->isDirty('remind_on')) {
             $task->reminder_sent_at = null;
         }
-        $task->save();
+        DB::transaction(function () use ($task) {
+            if ($task->isDirty('todo_list_id') && $task->is_project) {
+                // Move one level at a time, keeping each subtree together.
+                $parents = [$task->id];
+                while ($parents) {
+                    $children = Task::where('todo_list_id', $task->getOriginal('todo_list_id'))
+                        ->whereIn('parent_id', $parents);
+                    $parents = (clone $children)->pluck('id')->all();
+                    $children->update(['todo_list_id' => $task->todo_list_id]);
+                }
+            }
+            $task->save();
+        });
+
+        if ($convert) {
+            return $request->expectsJson()
+                ? response()->json(['saved' => true, 'redirect' => $task->taskUrl()])
+                : redirect($task->taskUrl());
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['saved' => true]);
         }
 
-        return redirect()->route('lists.show', $task->list);
+        return redirect($task->containerUrl());
     }
 
     public function toggle(Request $request, Task $task): RedirectResponse
@@ -63,17 +111,19 @@ class TaskController extends Controller
             'completed_at' => $task->isComplete() ? null : now(),
         ]);
 
-        return redirect()->route('lists.show', $task->list);
+        return redirect($task->containerUrl());
     }
 
     public function destroy(Request $request, Task $task): RedirectResponse
     {
         $this->authorizeTask($request, $task);
 
-        $list = $task->list;
+        if ($task->is_project) {
+            $request->validate(['confirm_project' => ['accepted']]);
+        }
         $task->delete();
 
-        return redirect()->route('lists.show', $list);
+        return redirect($task->containerUrl());
     }
 
     private function fields(Request $request): array

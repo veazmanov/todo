@@ -1,6 +1,8 @@
 <x-app-layout :active-list="$list">
     <div class="max-w-2xl mx-auto px-6 sm:px-10 py-10">
-        @if ($list->isInbox())
+        @if (isset($project))
+            @include('lists.project-header')
+        @elseif ($list->isInbox())
             <h1 class="text-2xl font-semibold mb-6">Inbox</h1>
         @else
             <div class="flex items-center justify-between gap-4 mb-6" x-data="{ renaming: false }">
@@ -29,16 +31,16 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ route('tasks.store', $list) }}" class="mb-6 flex items-center gap-2">
+        <form method="POST" action="{{ isset($project) ? route('projects.store', [$list, $project]) : route('tasks.store', $list) }}" class="mb-6 flex items-center gap-2">
             @csrf
-            <input type="text" name="title" required maxlength="255" placeholder="{{ __('Add a task…') }}"
+            <input type="text" name="title" required maxlength="255" placeholder="{{ isset($project) ? 'Add a subtask…' : __('Add a task…') }}"
                 class="td-input-plain text-base" style="border-bottom: 1px solid var(--line);">
         </form>
         @error('title')
             <p class="td-error -mt-4 mb-4">{{ $message }}</p>
         @enderror
 
-        <div data-order="{{ route('tasks.order', $list) }}">
+        <div data-order="{{ isset($project) ? route('projects.order', [$list, $project]) : route('tasks.order', $list) }}">
             @forelse ($openTasks as $task)
                 <div class="td-task-row" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
                     <button class="drag-handle" type="button" aria-label="Reorder {{ $task->title }}">⠿</button>
@@ -48,6 +50,9 @@
                         <button type="submit" class="td-checkbox" aria-label="{{ __('Mark done') }}"></button>
                     </form>
 
+                    @if ($task->is_project)
+                        @include('lists.project-link')
+                    @else
                     <form method="POST" action="{{ route('tasks.update', $task) }}" class="flex-1 min-w-0">
                         @csrf
                         @method('PATCH')
@@ -57,15 +62,9 @@
                         @include('lists.tags')
                     </form>
 
+                    @endif
                     @include('lists.details-button')
-                    <form method="POST" action="{{ route('tasks.destroy', $task) }}">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="text-xs" style="color: var(--ink-soft);"
-                            onmouseover="this.style.color='var(--error-red)'" onmouseout="this.style.color='var(--ink-soft)'">
-                            {{ __('Delete') }}
-                        </button>
-                    </form>
+                    @include('lists.delete-task')
                 </div>
             @empty
                 <p class="text-sm py-6" style="color: var(--ink-soft);">
@@ -90,18 +89,16 @@
                                 <button type="submit" class="td-checkbox" checked aria-label="{{ __('Mark not done') }}"></button>
                             </form>
 
+                            @if ($task->is_project)
+                                @include('lists.project-link')
+                            @else
                             <p class="flex-1 min-w-0 td-task-title is-done" style="padding: 4px 2px;">
                                 {{ $task->title }}
                             </p>
 
+                            @endif
                             @include('lists.details-button')
-                            <form method="POST" action="{{ route('tasks.destroy', $task) }}">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="text-xs" style="color: var(--ink-soft);">
-                                    {{ __('Delete') }}
-                                </button>
-                            </form>
+                            @include('lists.delete-task')
                         </div>
                     @endforeach
                 </div>
