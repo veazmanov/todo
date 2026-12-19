@@ -9,10 +9,10 @@ test('a scheduled task disappears until Amsterdam midnight and stays due until c
     $user = User::factory()->create();
     $list = $user->todoLists()->create(['name' => 'Work']);
     $this->actingAs($user)->postJson(route('tasks.store', $list), [
-        'title' => 'Send tutorial times', 'remind_on' => '2026-12-21', 'tags' => 'Work, #Teaching, work',
+        'title' => 'Send tutorial times', 'remind_on' => '2026-12-21',
     ])->assertCreated();
     $task = $list->tasks()->sole();
-    expect($task->tags)->toBe(['work', 'teaching'])->and($list->openTasks()->count())->toBe(0);
+    expect($list->openTasks()->count())->toBe(0);
     foreach (['/overview', '/search?q=tutorial', '/lists/'.$list->id] as $path) {
         $this->get($path)->assertOk()->assertDontSee('Send tutorial times');
     }
@@ -20,7 +20,7 @@ test('a scheduled task disappears until Amsterdam midnight and stays due until c
     $this->travel(1)->minute();
     $this->get('/scheduled')->assertViewHas('tasks', fn ($tasks) => $tasks->isEmpty());
     $this->get('/overview')->assertSee('Send tutorial times');
-    $this->get('/search?q=%23teaching')->assertViewHas('tasks', fn ($tasks) => $tasks->total() === 1);
+    $this->get('/search?q=tutorial')->assertViewHas('tasks', fn ($tasks) => $tasks->total() === 1);
     $this->travel(2)->days();
     $this->get('/lists/'.$user->inbox()->id)->assertSee('Send tutorial times');
     $this->patch(route('tasks.toggle', $task))->assertRedirect();

@@ -7,7 +7,7 @@
             {{ $project->isComplete() ? 'Completed project' : 'Project' }}
         </p>
         <h1 class="text-2xl font-semibold break-words">{{ $project->title }}</h1>
-        @include('lists.tags', ['task' => $project])
+        @include('lists.url', ['task' => $project])
     </div>
     @include('lists.details-button', ['task' => $project])
 </div>
@@ -15,9 +15,12 @@
     <h2 class="text-xs font-semibold uppercase tracking-widest text-stone-600">Goal</h2>
     <p class="mt-1 whitespace-pre-wrap break-words">{{ $project->goal ?: 'Use Edit to describe what success looks like.' }}</p>
 </section>
-@if ($project->notes)
-    <p class="mb-5 text-sm whitespace-pre-wrap break-words text-stone-600">{{ $project->notes }}</p>
-@endif
+@foreach ($project->noteEntries() as $note)
+    <details class="mb-4 border-b border-stone-200 pb-3 text-sm">
+        <summary class="cursor-pointer font-semibold break-words">{{ $note['title'] }}</summary>
+        <p class="mt-2 whitespace-pre-wrap break-words text-stone-600">{{ $note['body'] ?? '' }}</p>
+    </details>
+@endforeach
 <div class="flex justify-between items-center gap-3 mb-2">
     <h2 class="text-sm font-semibold">Subtasks · {{ $completedTasks->count() }} of {{ $completedTasks->count() + $openTasks->count() }} done</h2>
     <form method="POST" action="{{ route('tasks.toggle', $project) }}">

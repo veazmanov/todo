@@ -54,15 +54,16 @@ class OrganisationController extends Controller
         $term = trim((string) $request->input('q'));
         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
         $tasks = $request->user()->tasks()->visible()->with('list');
-        if (str_starts_with($term, '#')) {
-            $tasks->whereJsonContains('tags', mb_strtolower(substr($term, 1)));
-        } elseif ($term !== '') {
+        if ($term !== '') {
             $tasks->where(function ($q) use ($pattern) {
                 $q->whereRaw("tasks.title LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("tasks.goal LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("tasks.notes LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("todo_lists.name LIKE ? ESCAPE '!'", [$pattern])
-                    ->orWhereRaw("tasks.tags LIKE ? ESCAPE '!'", [$pattern]);
+                    ->orWhereRaw("tasks.url LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("EXISTS (SELECT 1 FROM json_each(tasks.note_entries) AS entry
+                        WHERE json_extract(entry.value, '$.title') LIKE ? ESCAPE '!'
+                        OR json_extract(entry.value, '$.body') LIKE ? ESCAPE '!')", [$pattern, $pattern]);
             });
         }
 

@@ -3,6 +3,7 @@
 use App\Http\Controllers\OrganisationController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TodoListController;
+use App\Http\Controllers\WeeklyReviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -10,6 +11,7 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'profile.complete'])->group(function () {
+    Route::get('/review', WeeklyReviewController::class)->name('review');
     Route::get('/search', [OrganisationController::class, 'search'])->name('search');
     Route::get('/scheduled', [OrganisationController::class, 'scheduled'])->name('scheduled');
     Route::patch('/order/lists', [OrganisationController::class, 'order'])->name('lists.order');

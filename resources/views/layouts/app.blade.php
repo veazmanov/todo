@@ -67,7 +67,7 @@
             </button>
             <form action="{{ route('search') }}" class="mb-3">
                 <input x-ref="search" class="td-input" type="search" name="q" maxlength="500"
-                    placeholder="Search or #tag  /" aria-label="Search tasks and lists" value="{{ request()->routeIs('search') ? request('q') : '' }}">
+                    placeholder="Search  /" aria-label="Search tasks and lists" value="{{ request()->routeIs('search') ? request('q') : '' }}">
             </form>
             <nav class="flex-1 space-y-1 overflow-y-auto">
                 <a href="{{ route('lists.show', $inbox) }}"
@@ -82,6 +82,7 @@
                 </a>
 
                 <a class="td-sidebar-link {{ request()->routeIs('scheduled') ? 'is-active' : '' }}" href="{{ route('scheduled') }}">Scheduled</a>
+                <a class="td-sidebar-link {{ request()->routeIs('review') ? 'is-active' : '' }}" href="{{ route('review') }}">Weekly review</a>
                 <div class="pt-3" data-order="{{ route('lists.order') }}">
                     @foreach ($lists as $sidebarList)
                         <div class="flex items-center" data-id="{{ $sidebarList->id }}">

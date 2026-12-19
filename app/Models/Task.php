@@ -18,6 +18,8 @@ class Task extends Model
         'goal',
         'parent_id',
         'notes',
+        'url',
+        'note_entries',
         'completed_at',
         'position',
         'tags',
@@ -30,6 +32,7 @@ class Task extends Model
         return [
             'completed_at' => 'datetime',
             'tags' => 'array',
+            'note_entries' => 'array',
             'is_project' => 'boolean',
             'email_reminder' => 'boolean',
         ];
@@ -50,6 +53,12 @@ class Task extends Model
     public function scopeDue(Builder $query): void
     {
         $query->whereNull('completed_at')->where('remind_on', '<=', self::today());
+    }
+
+    public function noteEntries(): array
+    {
+        // Present pre-upgrade notes as one editable entry until first save.
+        return $this->note_entries ?? ($this->notes === null ? [] : [['title' => 'Notes', 'body' => $this->notes]]);
     }
 
     public function parent(): BelongsTo

@@ -1,10 +1,12 @@
 <dialog x-ref="editor" aria-labelledby="editor-heading" @cancel="if (saving) $event.preventDefault()"
-    class="w-full max-w-lg rounded-xl p-0 shadow-xl backdrop:bg-black/30 text-[var(--ink)]"
-    :class="editing ? 'ml-auto mr-0 h-dvh max-h-full rounded-none' : 'max-w-[min(32rem,94vw)]'">
-    <form @submit.prevent="save($el)" class="p-6 flex flex-col gap-5">
+    class="w-full p-0 shadow-xl backdrop:bg-black/30 text-[var(--ink)]"
+    :class="expanded ? 'm-0 max-w-none h-dvh max-h-none' : (editing ? 'ml-auto mr-0 max-w-lg h-dvh max-h-full' : 'rounded-xl max-w-[min(32rem,94vw)]')">
+    <form @submit.prevent="save($el)" class="p-5 sm:p-6 flex flex-col gap-5" :class="expanded && 'max-w-4xl mx-auto'">
         @csrf
         <div class="flex items-center justify-between">
             <h2 id="editor-heading" class="text-lg font-semibold" x-text="project ? 'Project details' : (converting ? 'Create project' : (editing ? 'Task details' : 'Quick capture'))"></h2>
+            <button type="button" class="td-btn td-btn-ghost ml-auto mr-2" :aria-pressed="expanded"
+                @click="expanded = !expanded" x-text="expanded ? 'Restore' : 'Full screen'"></button>
             <button type="button" class="td-btn td-btn-ghost" aria-label="Close" :disabled="saving"
                 @click="$refs.editor.close()">×</button>
         </div>
@@ -20,13 +22,29 @@
                 :disabled="!project && !converting" placeholder="What should be true when this project is finished?"
                 class="td-input mt-2 resize-y font-normal"></textarea>
         </label>
-        <label class="text-sm">Notes
-            <textarea name="notes" x-model="notes" maxlength="2000" :rows="editing ? 5 : 3"
-                placeholder="Add context, links or ideas…" class="td-input mt-2 resize-y"></textarea>
+        <label class="text-sm">URL
+            <input type="url" name="url" x-model="link" maxlength="2048" placeholder="https://…" class="td-input mt-2">
         </label>
-        <label class="text-sm">Tags
-            <input name="tags" x-model="tags" maxlength="500" class="td-input mt-2" placeholder="work, teaching">
-        </label>
+        <section>
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="font-semibold text-sm">Notes</h3>
+                <button type="button" class="td-btn td-btn-ghost" @click="addNote()">+ Add note</button>
+            </div>
+            <div x-ref="notes" class="space-y-3">
+                <template x-for="(note, index) in notes" :key="note.key">
+                    <article class="rounded-lg border border-stone-200 p-3">
+                        <div class="flex items-center gap-2">
+                            <input required maxlength="255" class="td-input-plain font-semibold min-w-0"
+                                aria-label="Note title" placeholder="Note title" x-model="note.title">
+                            <button type="button" class="text-xs text-stone-500 hover:text-red-700"
+                                @click="if ((!note.title && !note.body) || confirm('Remove this note when you save?')) notes.splice(index, 1)">Remove</button>
+                        </div>
+                        <textarea aria-label="Note body" x-model="note.body" maxlength="20000" :rows="expanded ? 8 : 3"
+                            placeholder="Write a note…" class="td-input mt-2 resize-y"></textarea>
+                    </article>
+                </template>
+            </div>
+        </section>
         <label class="text-sm">Save to
             <select x-ref="destination" class="td-input mt-2">
                 <option data-id="{{ $inbox->id }}" value="{{ route('tasks.store', $inbox) }}">Inbox</option>
@@ -47,7 +65,7 @@
             </div>
         </div>
         <p x-show="error" x-text="error" role="alert" class="td-error"></p>
-        <div class="flex justify-end gap-2">
+        <div class="flex justify-end gap-2 sticky bottom-0 bg-white py-2">
             <button type="button" class="td-btn td-btn-ghost" :disabled="saving" @click="$refs.editor.close()">Cancel</button>
             <button type="submit" class="td-btn td-btn-solid" :disabled="saving"
                 x-text="saving ? 'Saving…' : (converting ? 'Create project' : (editing ? 'Save changes' : 'Add task'))"></button>

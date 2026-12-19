@@ -11,8 +11,10 @@ Alpine.data('taskEditor', () => ({
     project: false,
     converting: false,
     goal: '',
-    notes: '',
-    tags: '',
+    notes: [],
+    link: '',
+    expanded: false,
+    nextKey: 0,
     remindOn: '',
     emailReminder: false,
     error: '',
@@ -32,14 +34,15 @@ Alpine.data('taskEditor', () => ({
 
     capture() {
         this.$refs.destination.selectedIndex = 0;
-        this.editTask({ title: '', notes: '', url: null });
+        this.editTask({ title: '', url: null });
     },
 
-    editTask({ title, notes, url, tags = '', remind = '', email, list, project, goal = '' }) {
+    editTask({ title, notes = '[]', url, link = '', remind = '', email, list, project, goal = '' }) {
         this.project = project === '1';
         this.converting = false;
         this.goal = goal;
-        this.tags = tags;
+        this.link = link;
+        this.expanded = false;
         this.remindOn = remind;
         this.emailReminder = email === '1';
         if (url) {
@@ -49,7 +52,7 @@ Alpine.data('taskEditor', () => ({
         this.sidebarOpen = false;
         this.editing = url;
         this.title = title;
-        this.notes = notes;
+        this.notes = JSON.parse(notes).map(note => ({...note, key: this.nextKey++}));
         this.error = '';
         this.$nextTick(() => {
             this.$refs.editor.showModal();
@@ -57,22 +60,27 @@ Alpine.data('taskEditor', () => ({
         });
     },
 
+    addNote() {
+        this.notes.push({ title: '', body: '', key: this.nextKey++ });
+        this.$nextTick(() => this.$refs.notes.querySelector('article:last-child input')?.focus());
+    },
+
     async save(form) {
         if (this.saving) return;
         this.saving = true;
         this.error = '';
-        const data = new FormData(form);
+        const data = Object.fromEntries(new FormData(form));
+        data.note_entries = this.notes.map(({title, body}) => ({title, body}));
         if (this.editing) {
-            if (this.converting) data.set('convert', '1');
-            data.set('_method', 'PATCH');
-            data.set('todo_list_id', this.$refs.destination.selectedOptions[0].dataset.id);
+            if (this.converting) data.convert = true;
+            data.todo_list_id = this.$refs.destination.selectedOptions[0].dataset.id;
         }
 
         try {
             const response = await fetch(this.editing || this.$refs.destination.value, {
-                method: 'POST',
-                headers: { Accept: 'application/json' },
-                body: data,
+                method: this.editing ? 'PATCH' : 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify(data),
             });
             const result = await response.json();
             if (response.ok && result.saved) {
