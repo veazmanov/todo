@@ -9,11 +9,9 @@ use Illuminate\View\View;
 
 class TodoListController extends Controller
 {
-    public function index(Request $request): RedirectResponse
+    public function index(): RedirectResponse
     {
-        $first = $request->user()->todoLists()->whereNull('system_key')->orderBy('position')->first();
-
-        return redirect()->route('lists.show', $first ?? $request->user()->inbox());
+        return redirect()->route('planning', 'today');
     }
 
     /**
@@ -91,7 +89,7 @@ class TodoListController extends Controller
 
         $list->delete();
 
-        return redirect()->route('lists.index');
+        return redirect()->route('planning', 'today');
     }
 
     protected function authorizeList(Request $request, TodoList $list): void

@@ -73,6 +73,6 @@ class LoginLinkController extends Controller
             return redirect()->route('onboarding.name');
         }
 
-        return redirect()->intended(route('lists.index', absolute: false));
+        return redirect()->intended(route('planning', 'today', absolute: false));
     }
 }

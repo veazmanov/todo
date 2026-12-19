@@ -21,6 +21,6 @@ class OnboardingController extends Controller
 
         $request->user()->update(['name' => $validated['name']]);
 
-        return redirect()->intended(route('lists.index', absolute: false));
+        return redirect()->intended(route('planning', 'today', absolute: false));
     }
 }

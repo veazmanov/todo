@@ -24,14 +24,14 @@ test('requesting a login link sends a notification and creates a new user if nee
     Notification::assertSentTo($user, LoginLinkNotification::class);
 });
 
-test('visiting a valid signed login link authenticates a user with a name and sends them to their lists', function () {
+test('visiting a valid signed login link authenticates a user with a name and sends them to Today', function () {
     $user = User::factory()->create();
 
     $url = URL::temporarySignedRoute('login.verify', now()->addMinutes(15), ['user' => $user->id]);
     $response = $this->get($url);
 
     $this->assertAuthenticatedAs($user);
-    $response->assertRedirect(route('lists.index'));
+    $response->assertRedirect(route('planning', 'today'));
 });
 
 test('a user with no name yet is sent to onboarding after clicking their login link', function () {
@@ -51,12 +51,12 @@ test('an unsigned login link is rejected', function () {
     $this->assertGuest();
 });
 
-test('completing onboarding sets the name and redirects to lists', function () {
+test('completing onboarding sets the name and redirects to Today', function () {
     $user = User::factory()->create(['name' => null]);
 
     $response = $this->actingAs($user)->post('/onboarding/name', ['name' => 'Victor']);
 
-    $response->assertRedirect(route('lists.index'));
+    $response->assertRedirect(route('planning', 'today'));
     expect($user->fresh()->name)->toBe('Victor');
 });
 
@@ -73,4 +73,12 @@ test('users can logout', function () {
 
     $this->assertGuest();
     $response->assertRedirect('/');
+});
+
+test('signing in from a list link returns to that list', function () {
+    $user = User::factory()->create();
+    $url = route('lists.show', $user->inbox());
+    $this->get($url)->assertRedirect(route('login'));
+    $this->get(URL::temporarySignedRoute('login.verify', now()->addMinutes(15), ['user' => $user->id]))
+        ->assertRedirect($url);
 });

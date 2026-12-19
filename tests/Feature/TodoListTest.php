@@ -3,19 +3,20 @@
 use App\Models\TodoList;
 use App\Models\User;
 
-test('a user with no lists lands in their Inbox', function () {
+test('the homepage and lists index default to Today even without lists', function () {
     $user = User::factory()->create();
-
-    $this->actingAs($user)->get('/lists')
-        ->assertRedirect(route('lists.show', $user->todoLists()->sole()));
-    expect($user->todoLists()->sole()->isInbox())->toBeTrue();
+    $this->actingAs($user)->get('/')->assertRedirect('/today');
+    $this->get('/lists')->assertRedirect('/today');
+    $this->get('/today')->assertOk();
 });
 
-test('a user with lists is redirected to their first list', function () {
+test('the first list remains accessible without becoming the homepage', function () {
     $user = User::factory()->create();
     $list = $user->todoLists()->create(['name' => 'Groceries', 'position' => 0]);
 
-    $this->actingAs($user)->get('/lists')->assertRedirect(route('lists.show', $list));
+    $this->actingAs($user)->get('/')->assertRedirect('/today');
+    $this->get('/lists')->assertRedirect('/today');
+    $this->get(route('lists.show', $list))->assertOk()->assertSee('Groceries');
 });
 
 test('a user can create a new list', function () {
@@ -54,7 +55,7 @@ test('a user can delete their own list', function () {
 
     $response = $this->actingAs($user)->delete("/lists/{$list->id}");
 
-    $response->assertRedirect(route('lists.index'));
+    $response->assertRedirect(route('planning', 'today'));
     $this->assertDatabaseMissing('todo_lists', ['id' => $list->id]);
 });
 

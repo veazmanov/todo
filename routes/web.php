@@ -7,7 +7,7 @@ use App\Http\Controllers\WeeklyReviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return redirect(auth()->check() ? route('lists.index') : route('login'));
+    return redirect(auth()->check() ? route('planning', 'today') : route('login'));
 });
 
 Route::middleware(['auth', 'profile.complete'])->group(function () {
