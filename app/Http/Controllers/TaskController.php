@@ -4,30 +4,33 @@ namespace App\Http\Controllers;
 
 use App\Models\Task;
 use App\Models\TodoList;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
-    public function store(Request $request, TodoList $list): RedirectResponse
+    public function store(Request $request, TodoList $list): RedirectResponse|JsonResponse
     {
         $this->authorizeList($request, $list);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $nextPosition = ($list->tasks()->max('position') ?? -1) + 1;
 
-        $list->tasks()->create([
-            'title' => $validated['title'],
-            'position' => $nextPosition,
-        ]);
+        $list->tasks()->create([...$validated, 'position' => $nextPosition]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['saved' => true], 201);
+        }
 
         return redirect()->route('lists.show', $list);
     }
 
-    public function update(Request $request, Task $task): RedirectResponse
+    public function update(Request $request, Task $task): RedirectResponse|JsonResponse
     {
         $this->authorizeTask($request, $task);
 
@@ -37,6 +40,10 @@ class TaskController extends Controller
         ]);
 
         $task->update($validated);
+
+        if ($request->expectsJson()) {
+            return response()->json(['saved' => true]);
+        }
 
         return redirect()->route('lists.show', $task->list);
     }

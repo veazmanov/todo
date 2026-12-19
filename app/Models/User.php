@@ -29,6 +29,11 @@ class User extends Authenticatable
         ];
     }
 
+    public function inbox(): TodoList
+    {
+        return $this->todoLists()->firstOrCreate(['system_key' => 'inbox'], ['name' => 'Inbox']);
+    }
+
     public function todoLists(): HasMany
     {
         return $this->hasMany(TodoList::class);

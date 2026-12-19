@@ -2,6 +2,7 @@
 
 namespace App\View\Components;
 
+use App\Models\TodoList;
 use Illuminate\View\Component;
 use Illuminate\View\View;
 
@@ -11,10 +12,13 @@ class AppLayout extends Component
         public $lists = null,
         public $activeList = null,
     ) {
-        $this->lists ??= auth()->check()
-            ? auth()->user()->todoLists()->withCount('openTasks')->orderBy('position')->get()
-            : collect();
+        $user = auth()->user();
+        $this->inbox = $user->inbox()->loadCount('openTasks');
+        $this->lists ??= $user->todoLists()->whereNull('system_key')
+            ->withCount('openTasks')->orderBy('position')->get();
     }
+
+    public TodoList $inbox;
 
     public function render(): View
     {

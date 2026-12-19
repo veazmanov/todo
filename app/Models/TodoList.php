@@ -15,7 +15,13 @@ class TodoList extends Model
         'user_id',
         'name',
         'position',
+        'system_key',
     ];
+
+    public function isInbox(): bool
+    {
+        return $this->system_key === 'inbox';
+    }
 
     public function user(): BelongsTo
     {

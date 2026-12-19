@@ -15,7 +15,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body x-data="{ sidebarOpen: false }" x-init="$watch('sidebarOpen', open => { document.documentElement.style.overflow = open ? 'hidden' : '' })">
+<body x-data="taskEditor" @keydown.window="shortcut($event)" x-init="$watch('sidebarOpen', open => { document.documentElement.style.overflow = open ? 'hidden' : '' })">
     <div class="flex min-h-screen">
         {{-- Mobile top bar: only shown below sm, gives access to the drawer --}}
         <div class="sm:hidden fixed top-0 inset-x-0 z-30 flex items-center justify-between px-4 py-3"
@@ -29,7 +29,7 @@
             <span class="font-semibold text-sm truncate px-2" style="color: var(--ink);">
                 {{ $activeList->name ?? (request()->routeIs('lists.overview') ? __('Overview') : config('app.name', 'To-Do')) }}
             </span>
-            <span class="w-8"></span>
+            <button type="button" class="td-btn td-btn-solid" @click="capture()" aria-label="Quick capture">+</button>
         </div>
 
         {{-- Backdrop, mobile only --}}
@@ -61,7 +61,15 @@
                 </div>
             </div>
 
+            <button type="button" class="td-btn td-btn-solid mb-4" @click="capture()">
+                + Quick capture <kbd class="ml-auto text-xs opacity-75" x-text="shortcutLabel"></kbd>
+            </button>
             <nav class="flex-1 space-y-1 overflow-y-auto">
+                <a href="{{ route('lists.show', $inbox) }}"
+                    class="td-sidebar-link {{ $activeList?->isInbox() ? 'is-active' : '' }}">
+                    <span>Inbox</span>
+                    <span class="text-xs">{{ $inbox->open_tasks_count ?: '' }}</span>
+                </a>
                 <a href="{{ route('lists.overview') }}"
                     @click="sidebarOpen = false"
                     class="td-sidebar-link mb-3 {{ request()->routeIs('lists.overview') ? 'is-active' : '' }}">
@@ -101,6 +109,7 @@
             {{ $slot }}
         </main>
     </div>
+    @include('lists.editor')
 </body>
 
 </html>

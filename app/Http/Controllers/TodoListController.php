@@ -9,19 +9,11 @@ use Illuminate\View\View;
 
 class TodoListController extends Controller
 {
-    /**
-     * No list selected — send them to their first list, or straight to
-     * the empty state if they don't have one yet.
-     */
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request): RedirectResponse
     {
-        $first = $request->user()->todoLists()->orderBy('position')->first();
+        $first = $request->user()->todoLists()->whereNull('system_key')->orderBy('position')->first();
 
-        if ($first) {
-            return redirect()->route('lists.show', $first);
-        }
-
-        return view('lists.empty');
+        return redirect()->route('lists.show', $first ?? $request->user()->inbox());
     }
 
     /**
@@ -32,6 +24,7 @@ class TodoListController extends Controller
     public function overview(Request $request): View
     {
         $lists = $request->user()->todoLists()
+            ->whereNull('system_key')
             ->withCount(['openTasks', 'completedTasks'])
             ->withMax('tasks as last_task_added_at', 'created_at')
             ->withCasts(['last_task_added_at' => 'datetime'])
@@ -75,6 +68,7 @@ class TodoListController extends Controller
     public function update(Request $request, TodoList $list): RedirectResponse
     {
         $this->authorizeList($request, $list);
+        abort_if($list->isInbox(), 403);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -88,6 +82,7 @@ class TodoListController extends Controller
     public function destroy(Request $request, TodoList $list): RedirectResponse
     {
         $this->authorizeList($request, $list);
+        abort_if($list->isInbox(), 403);
 
         $list->delete();
 

@@ -3,12 +3,12 @@
 use App\Models\TodoList;
 use App\Models\User;
 
-test('a user with no lists sees the empty state', function () {
+test('a user with no lists lands in their Inbox', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)->get('/lists')
-        ->assertOk()
-        ->assertSee("don't have any lists yet");
+        ->assertRedirect(route('lists.show', $user->todoLists()->sole()));
+    expect($user->todoLists()->sole()->isInbox())->toBeTrue();
 });
 
 test('a user with lists is redirected to their first list', function () {
