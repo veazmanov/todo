@@ -86,7 +86,7 @@
             </div>
         </div>
         <p x-show="error" x-text="error" role="alert" class="td-error"></p>
-        <div class="flex justify-end gap-2 sticky bottom-0 bg-white py-2">
+        <div class="flex justify-end gap-2 sticky bottom-0 bg-[var(--paper)] py-2">
             <button type="button" class="td-btn td-btn-ghost" :disabled="saving" @click="$refs.editor.close()">Cancel</button>
             <button type="submit" class="td-btn td-btn-solid" :disabled="saving"
                 x-text="saving ? 'Saving…' : (converting ? 'Create project' : (editing ? 'Save changes' : 'Add task'))"></button>

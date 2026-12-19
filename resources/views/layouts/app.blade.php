@@ -7,6 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
+    @include('layouts.theme')
     <title>{{ config('app.name', 'To-Do') }}</title>
 
     <link rel="preconnect" href="https://fonts.bunny.net">
@@ -116,6 +117,9 @@
                         @keydown.escape="open = false" @blur="if (!name) open = false">
                 </template>
             </form>
+            <div class="mt-4">
+                @include('layouts.appearance')
+            </div>
         </aside>
 
         <main class="flex-1 min-w-0 pt-14 sm:pt-0">

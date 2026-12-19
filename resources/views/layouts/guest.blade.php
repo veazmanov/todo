@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
+    @include('layouts.theme')
     <title>{{ config('app.name', 'To-Do') }}</title>
 
     <link rel="preconnect" href="https://fonts.bunny.net">
@@ -22,6 +23,9 @@
 
         <div class="w-full sm:max-w-sm px-6 py-8" style="background: var(--paper); border: 1px solid var(--line); border-radius: 8px;">
             {{ $slot }}
+        </div>
+        <div class="mt-5 w-56">
+            @include('layouts.appearance')
         </div>
     </div>
 </body>
