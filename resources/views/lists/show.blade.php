@@ -53,7 +53,7 @@
 
         <div data-order="{{ isset($project) ? route('projects.order', [$list, $project]) : route('tasks.order', $list) }}">
             @forelse ($openTasks as $task)
-                <div class="td-task-row flex-wrap" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
+                <div class="td-task-row" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
                     <button class="drag-handle" type="button" aria-label="Reorder {{ $task->title }}">⠿</button>
                     <form method="POST" action="{{ route('tasks.toggle', $task) }}">
                         @csrf
@@ -76,19 +76,10 @@
 
                     @endif
                     @include('lists.details-button')
-                    @include('lists.delete-task')
                     @if ($list->system_key && !isset($project))
-                        <form method="POST" action="{{ route('tasks.plan', $task) }}"
-                            aria-label="Move {{ $task->title }}" class="flex w-full items-center gap-1 pl-6 sm:pl-14">
-                            @csrf
-                            @method('PATCH')
-                            <span class="text-xs text-stone-500 mr-1">Move to</span>
-                            @foreach (\App\Models\TodoList::PLANNING as $key => $label)
-                                @continue($key === $list->system_key)
-                                <button name="destination" value="{{ $key }}"
-                                    class="rounded-md bg-stone-100 px-2 py-2 text-xs hover:bg-stone-200">{{ $label }}</button>
-                            @endforeach
-                        </form>
+                        @include('lists.task-actions')
+                    @else
+                        @include('lists.delete-task')
                     @endif
                 </div>
             @empty

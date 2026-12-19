@@ -12,7 +12,7 @@ test('today is private, supports rapid capture and keeps unfinished tasks across
     $this->post(route('tasks.store', $today), ['title' => 'Buy pencils'])->assertRedirect('/today');
     $task = $today->tasks()->sole();
     $this->travel(1)->day();
-    $this->get('/today')->assertSee('Buy pencils')->assertSee('Move to')->assertDontSee('Delete list');
+    $this->get('/today')->assertSee('Buy pencils')->assertSee('Actions for Buy pencils')->assertSee('Move to')->assertDontSee('Delete list');
     $this->patch(route('tasks.toggle', $task))->assertRedirect('/today');
     expect($today->openTasks()->count())->toBe(0);
     $this->delete(route('lists.destroy', $today))->assertForbidden();
