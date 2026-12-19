@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class TaskController extends Controller
@@ -44,7 +45,7 @@ class TaskController extends Controller
             return response()->json(['saved' => true], 201);
         }
 
-        return redirect()->route('lists.show', $list);
+        return redirect($list->pageUrl())->with('task_added', true);
     }
 
     public function update(Request $request, Task $task): RedirectResponse|JsonResponse
@@ -62,33 +63,17 @@ class TaskController extends Controller
             $validated += $request->validate(['goal' => ['nullable', 'string', 'max:2000']]);
         }
 
+        $destination = null;
         if ($request->has('todo_list_id')) {
             $request->validate(['todo_list_id' => ['integer', 'min:1']]);
             $destination = $request->user()->todoLists()->findOrFail($request->integer('todo_list_id'));
-            if ($destination->id !== $task->todo_list_id) {
-                $task->parent_id = null;
-                $task->list()->associate($destination);
-                $task->position = ($destination->tasks()->max('position') ?? -1) + 1;
-            }
         }
 
         $task->fill($validated);
         if ($task->isDirty('remind_on')) {
             $task->reminder_sent_at = null;
         }
-        DB::transaction(function () use ($task) {
-            if ($task->isDirty('todo_list_id') && $task->is_project) {
-                // Move one level at a time, keeping each subtree together.
-                $parents = [$task->id];
-                while ($parents) {
-                    $children = Task::where('todo_list_id', $task->getOriginal('todo_list_id'))
-                        ->whereIn('parent_id', $parents);
-                    $parents = (clone $children)->pluck('id')->all();
-                    $children->update(['todo_list_id' => $task->todo_list_id]);
-                }
-            }
-            $task->save();
-        });
+        $this->saveInList($task, $destination);
 
         if ($convert) {
             return $request->expectsJson()
@@ -101,6 +86,43 @@ class TaskController extends Controller
         }
 
         return redirect($task->containerUrl());
+    }
+
+    public function plan(Request $request, Task $task): RedirectResponse
+    {
+        $this->authorizeTask($request, $task);
+        $source = $task->list;
+        abort_if(! $source->system_key || $task->parent_id || $task->isComplete(), 409);
+        $request->validate([
+            'destination' => ['required', 'string', Rule::in(array_keys(TodoList::PLANNING))],
+        ]);
+        $destination = $request->user()->planningList($request->input('destination'));
+        $this->saveInList($task, $destination);
+
+        return redirect($source->pageUrl())->with('moved_to', $destination->name);
+    }
+
+    private function saveInList(Task $task, ?TodoList $destination): void
+    {
+        DB::transaction(function () use ($task, $destination) {
+            if ($destination && $destination->id !== $task->todo_list_id) {
+                $task->parent_id = null;
+                $task->list()->associate($destination);
+                $task->position = ($destination->tasks()->whereNull('parent_id')->max('position') ?? -1) + 1;
+            }
+
+            if ($task->isDirty('todo_list_id') && $task->is_project) {
+                // Move one level at a time, keeping each subtree together.
+                $parents = [$task->id];
+                while ($parents) {
+                    $children = Task::where('todo_list_id', $task->getOriginal('todo_list_id'))
+                        ->whereIn('parent_id', $parents);
+                    $parents = (clone $children)->pluck('id')->all();
+                    $children->update(['todo_list_id' => $task->todo_list_id]);
+                }
+            }
+            $task->save();
+        });
     }
 
     public function toggle(Request $request, Task $task): RedirectResponse

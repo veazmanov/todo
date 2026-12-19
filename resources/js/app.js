@@ -33,7 +33,8 @@ Alpine.data('taskEditor', () => ({
     },
 
     capture() {
-        this.$refs.destination.selectedIndex = 0;
+        const select = this.$refs.destination;
+        select.selectedIndex = Array.from(select.options).findIndex(option => option.dataset.id === select.dataset.default);
         this.editTask({ title: '', url: null });
     },
 

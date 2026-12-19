@@ -38,6 +38,11 @@ class TodoListController extends Controller
         ]);
     }
 
+    public function planning(Request $request, string $period): View
+    {
+        return $this->show($request, $request->user()->planningList($period));
+    }
+
     public function show(Request $request, TodoList $list): View
     {
         $this->authorizeList($request, $list);
@@ -68,7 +73,7 @@ class TodoListController extends Controller
     public function update(Request $request, TodoList $list): RedirectResponse
     {
         $this->authorizeList($request, $list);
-        abort_if($list->isInbox(), 403);
+        abort_if($list->system_key !== null, 403);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -82,7 +87,7 @@ class TodoListController extends Controller
     public function destroy(Request $request, TodoList $list): RedirectResponse
     {
         $this->authorizeList($request, $list);
-        abort_if($list->isInbox(), 403);
+        abort_if($list->system_key !== null, 403);
 
         $list->delete();
 

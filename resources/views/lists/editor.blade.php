@@ -46,8 +46,11 @@
             </div>
         </section>
         <label class="text-sm">Save to
-            <select x-ref="destination" class="td-input mt-2">
+            <select x-ref="destination" data-default="{{ request()->routeIs('planning') ? $activeList->id : $inbox->id }}" class="td-input mt-2">
                 <option data-id="{{ $inbox->id }}" value="{{ route('tasks.store', $inbox) }}">Inbox</option>
+                @foreach ($planning->except('inbox') as $plan)
+                    <option data-id="{{ $plan->id }}" value="{{ route('tasks.store', $plan) }}">{{ $plan->name }}</option>
+                @endforeach
                 @foreach ($lists as $destination)
                     <option data-id="{{ $destination->id }}" value="{{ route('tasks.store', $destination) }}">List · {{ $destination->name }}</option>
                 @endforeach

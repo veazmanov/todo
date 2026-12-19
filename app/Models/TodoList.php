@@ -18,6 +18,20 @@ class TodoList extends Model
         'system_key',
     ];
 
+    public const PLANNING = [
+        'today' => 'Today',
+        'this-week' => 'This Week',
+        'inbox' => 'Inbox',
+        'someday' => 'Someday',
+    ];
+
+    public function pageUrl(): string
+    {
+        return $this->system_key && ! $this->isInbox()
+            ? route('planning', $this->system_key)
+            : route('lists.show', $this);
+    }
+
     public function isInbox(): bool
     {
         return $this->system_key === 'inbox';

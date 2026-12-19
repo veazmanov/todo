@@ -81,7 +81,7 @@ class Task extends Model
 
     public function containerUrl(): string
     {
-        return $this->parent_id ? route('projects.show', $this->parent_id) : route('lists.show', $this->todo_list_id);
+        return $this->parent_id ? route('projects.show', $this->parent_id) : $this->list->pageUrl();
     }
 
     public function taskUrl(): string

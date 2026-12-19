@@ -12,7 +12,7 @@ test('the sidebar provisions a single protected Inbox without changing similarly
     $this->patch(route('lists.update', $inbox), ['name' => 'Other'])->assertForbidden();
     $this->delete(route('lists.destroy', $inbox))->assertForbidden();
 
-    expect($user->todoLists()->count())->toBe(2)
+    expect($user->todoLists()->where('name', 'Inbox')->count())->toBe(2)
         ->and($existing->fresh()->isInbox())->toBeFalse();
 });
 

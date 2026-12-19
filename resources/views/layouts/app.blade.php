@@ -70,11 +70,12 @@
                     placeholder="Search  /" aria-label="Search tasks and lists" value="{{ request()->routeIs('search') ? request('q') : '' }}">
             </form>
             <nav class="flex-1 space-y-1 overflow-y-auto">
-                <a href="{{ route('lists.show', $inbox) }}"
-                    class="td-sidebar-link {{ $activeList?->isInbox() ? 'is-active' : '' }}">
-                    <span>Inbox</span>
-                    <span class="text-xs">{{ $inbox->open_tasks_count ?: '' }}</span>
-                </a>
+                @foreach ($planning as $plan)
+                    <a href="{{ $plan->pageUrl() }}" class="td-sidebar-link {{ $activeList?->is($plan) ? 'is-active' : '' }}">
+                        <span>{{ $plan->name }}</span>
+                        <span class="text-xs">{{ $plan->open_tasks_count ?: '' }}</span>
+                    </a>
+                @endforeach
                 <a href="{{ route('lists.overview') }}"
                     @click="sidebarOpen = false"
                     class="td-sidebar-link mb-3 {{ request()->routeIs('lists.overview') ? 'is-active' : '' }}">

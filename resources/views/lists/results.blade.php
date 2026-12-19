@@ -9,7 +9,7 @@
                     aria-label="Search" placeholder="Tasks, notes, lists or URLs">
             </form>
             @foreach ($matches as $match)
-                <a class="td-sidebar-link" href="{{ route('lists.show', $match) }}">List · {{ $match->name }}</a>
+                <a class="td-sidebar-link" href="{{ $match->pageUrl() }}">List · {{ $match->name }}</a>
             @endforeach
         @endif
         @forelse ($tasks as $task)
@@ -17,7 +17,7 @@
                 <div class="flex-1 min-w-0 break-words">
                     <div class="text-xs text-stone-600">
                         @if ($scheduled) {{ $task->remind_on }} · @endif
-                        <a class="hover:underline" href="{{ route('lists.show', $task->list) }}">{{ $task->list->name }}</a>
+                        <a class="hover:underline" href="{{ $task->list->pageUrl() }}">{{ $task->list->name }}</a>
                         @if ($task->isComplete()) · Completed @endif
                     </div>
                     @if ($task->is_project)

@@ -2,8 +2,14 @@
     <div class="max-w-2xl mx-auto px-6 sm:px-10 py-10">
         @if (isset($project))
             @include('lists.project-header')
-        @elseif ($list->isInbox())
-            <h1 class="text-2xl font-semibold mb-6">Inbox</h1>
+        @elseif ($list->system_key)
+            @if ($list->system_key === 'today')
+                <p class="mb-1 text-sm text-stone-500">{{ now(\App\Models\Task::TIMEZONE)->format('l, j F') }}</p>
+            @endif
+            <h1 class="text-2xl font-semibold mb-6">{{ $list->name }}</h1>
+            @if (session('moved_to'))
+                <p role="status" class="mb-3 text-sm text-stone-600">Moved to {{ session('moved_to') }}.</p>
+            @endif
         @else
             <div class="flex items-center justify-between gap-4 mb-6" x-data="{ renaming: false }">
                 <form method="POST" action="{{ route('lists.update', $list) }}" class="flex-1 min-w-0" x-show="renaming" x-cloak>
@@ -33,8 +39,13 @@
 
         <form method="POST" action="{{ isset($project) ? route('projects.store', [$list, $project]) : route('tasks.store', $list) }}" class="mb-6 flex items-center gap-2">
             @csrf
-            <input type="text" name="title" required maxlength="255" placeholder="{{ isset($project) ? 'Add a subtask…' : __('Add a task…') }}"
-                class="td-input-plain text-base" style="border-bottom: 1px solid var(--line);">
+            <input type="text" name="title" required maxlength="255" value="{{ old('title') }}"
+                @if (session('task_added') && $list->system_key) autofocus @endif
+                placeholder="{{ isset($project) ? 'Add a subtask…' : ($list->system_key === 'today' ? 'What do you need to do today?' : 'Add a task…') }}"
+                class="td-input-plain text-base min-w-0" style="border-bottom: 1px solid var(--line);">
+            @if ($list->system_key && !isset($project))
+                <button class="td-btn td-btn-solid" type="submit">Add</button>
+            @endif
         </form>
         @error('title')
             <p class="td-error -mt-4 mb-4">{{ $message }}</p>
@@ -42,7 +53,7 @@
 
         <div data-order="{{ isset($project) ? route('projects.order', [$list, $project]) : route('tasks.order', $list) }}">
             @forelse ($openTasks as $task)
-                <div class="td-task-row" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
+                <div class="td-task-row flex-wrap" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
                     <button class="drag-handle" type="button" aria-label="Reorder {{ $task->title }}">⠿</button>
                     <form method="POST" action="{{ route('tasks.toggle', $task) }}">
                         @csrf
@@ -65,6 +76,19 @@
                     @endif
                     @include('lists.details-button')
                     @include('lists.delete-task')
+                    @if ($list->system_key && !isset($project))
+                        <form method="POST" action="{{ route('tasks.plan', $task) }}"
+                            aria-label="Move {{ $task->title }}" class="flex w-full items-center gap-1 pl-6 sm:pl-14">
+                            @csrf
+                            @method('PATCH')
+                            <span class="text-xs text-stone-500 mr-1">Move to</span>
+                            @foreach (\App\Models\TodoList::PLANNING as $key => $label)
+                                @continue($key === $list->system_key)
+                                <button name="destination" value="{{ $key }}"
+                                    class="rounded-md bg-stone-100 px-2 py-2 text-xs hover:bg-stone-200">{{ $label }}</button>
+                            @endforeach
+                        </form>
+                    @endif
                 </div>
             @empty
                 <p class="text-sm py-6" style="color: var(--ink-soft);">
