@@ -14,7 +14,7 @@ class OrganisationController extends Controller
     public function order(Request $request, ?TodoList $list = null, ?Task $project = null): Response
     {
         abort_if($list && $list->user_id !== $request->user()->id, 404);
-        abort_if($project && (! $project->is_project || $project->todo_list_id !== $list?->id), 404);
+        abort_if($project && $project->todo_list_id !== $list?->id, 404);
         $ids = $request->validate([
             'ids' => ['required', 'array', 'list'],
             'ids.*' => ['integer', 'distinct'],
@@ -42,7 +42,7 @@ class OrganisationController extends Controller
 
     public function scheduled(Request $request): View
     {
-        $tasks = $request->user()->tasks()->with('list')->whereNull('completed_at')
+        $tasks = $request->user()->tasks()->with(['list', 'parent'])->whereNull('completed_at')
             ->where('remind_on', '>', Task::today())->orderBy('remind_on')->paginate(40);
 
         return view('lists.results', ['tasks' => $tasks, 'scheduled' => true]);
@@ -53,7 +53,7 @@ class OrganisationController extends Controller
         $request->validate(['q' => ['nullable', 'string', 'max:500']]);
         $term = trim((string) $request->input('q'));
         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
-        $tasks = $request->user()->tasks()->visible()->with('list');
+        $tasks = $request->user()->tasks()->visible()->with(['list', 'parent']);
         if ($term !== '') {
             $tasks->where(function ($q) use ($pattern) {
                 $q->whereRaw("tasks.title LIKE ? ESCAPE '!'", [$pattern])

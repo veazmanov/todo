@@ -23,10 +23,10 @@
                     @if ($task->is_project)
                         <a class="font-semibold hover:underline" href="{{ $task->taskUrl() }}">Project · {{ $task->title }}</a>
                     @else
-                    <p class="{{ $task->isComplete() ? 'line-through' : '' }}">{{ $task->title }}</p>
+                        <a class="hover:underline {{ $task->isComplete() ? 'line-through' : '' }}" href="{{ $task->taskUrl() }}">{{ $task->title }}</a>
                     @endif
                     @if ($task->parent_id)
-                        <a class="text-xs underline" href="{{ $task->containerUrl() }}">Parent project</a>
+                        <a class="text-xs underline" href="{{ $task->containerUrl() }}">View parent</a>
                     @endif
                     @include('lists.url')
                 </div>

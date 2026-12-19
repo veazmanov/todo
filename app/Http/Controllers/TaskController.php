@@ -16,7 +16,7 @@ class TaskController extends Controller
     public function project(Request $request, Task $project): View
     {
         $this->authorizeTask($request, $project);
-        abort_unless($project->is_project, 404);
+        abort_if($request->routeIs('projects.show') && ! $project->is_project, 404);
 
         return view('lists.show', [
             'list' => $project->list,
@@ -32,13 +32,14 @@ class TaskController extends Controller
 
         $validated = $this->fields($request);
 
-        abort_if($project && (! $project->is_project || $project->todo_list_id !== $list->id), 404);
+        abort_if($project && $project->todo_list_id !== $list->id, 404);
         $siblings = $project ? $project->subtasks() : $list->tasks()->whereNull('parent_id');
         $nextPosition = ($siblings->max('position') ?? -1) + 1;
 
-        $list->tasks()->create([...$validated, 'position' => $nextPosition, 'parent_id' => $project?->id]);
+        $task = $list->tasks()->make([...$validated, 'position' => $nextPosition, 'parent_id' => $project?->id]);
+        $this->saveInList($task, null, $request->input('new_subtasks', []));
         if ($project) {
-            return redirect()->route('projects.show', $project);
+            return redirect($project->taskUrl())->with('task_added', true);
         }
 
         if ($request->expectsJson()) {
@@ -73,7 +74,7 @@ class TaskController extends Controller
         if ($task->isDirty('remind_on')) {
             $task->reminder_sent_at = null;
         }
-        $this->saveInList($task, $destination);
+        $this->saveInList($task, $destination, $request->input('new_subtasks', []));
 
         if ($convert) {
             return $request->expectsJson()
@@ -102,16 +103,16 @@ class TaskController extends Controller
         return redirect($source->pageUrl())->with('moved_to', $destination->name);
     }
 
-    private function saveInList(Task $task, ?TodoList $destination): void
+    private function saveInList(Task $task, ?TodoList $destination, array $newSubtasks = []): void
     {
-        DB::transaction(function () use ($task, $destination) {
+        DB::transaction(function () use ($task, $destination, $newSubtasks) {
             if ($destination && $destination->id !== $task->todo_list_id) {
                 $task->parent_id = null;
                 $task->list()->associate($destination);
                 $task->position = ($destination->tasks()->whereNull('parent_id')->max('position') ?? -1) + 1;
             }
 
-            if ($task->isDirty('todo_list_id') && $task->is_project) {
+            if ($task->exists && $task->isDirty('todo_list_id')) {
                 // Move one level at a time, keeping each subtree together.
                 $parents = [$task->id];
                 while ($parents) {
@@ -122,6 +123,16 @@ class TaskController extends Controller
                 }
             }
             $task->save();
+            if ($newSubtasks) {
+                $position = ($task->subtasks()->max('position') ?? -1) + 1;
+                foreach ($newSubtasks as $title) {
+                    $task->subtasks()->create([
+                        'title' => $title,
+                        'todo_list_id' => $task->todo_list_id,
+                        'position' => $position++,
+                    ]);
+                }
+            }
         });
     }
 
@@ -140,7 +151,7 @@ class TaskController extends Controller
     {
         $this->authorizeTask($request, $task);
 
-        if ($task->is_project) {
+        if ($task->is_project || $task->subtasks()->exists()) {
             $request->validate(['confirm_project' => ['accepted']]);
         }
         $task->delete();
@@ -150,6 +161,10 @@ class TaskController extends Controller
 
     private function fields(Request $request): array
     {
+        $request->validate([
+            'new_subtasks' => ['array', 'list', 'max:100'],
+            'new_subtasks.*' => ['required', 'string', 'max:255'],
+        ]);
         $fields = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],

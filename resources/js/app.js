@@ -7,11 +7,13 @@ Alpine.data('taskEditor', () => ({
     sidebarOpen: false,
     shortcutLabel: /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K',
     editing: false,
+    taskPage: null,
     title: '',
     project: false,
     converting: false,
     goal: '',
     notes: [],
+    newSubtasks: [],
     link: '',
     expanded: false,
     nextKey: 0,
@@ -38,7 +40,8 @@ Alpine.data('taskEditor', () => ({
         this.editTask({ title: '', url: null });
     },
 
-    editTask({ title, notes = '[]', url, link = '', remind = '', email, list, project, goal = '' }) {
+    editTask({ title, notes = '[]', url, link = '', remind = '', email, list, page, project, goal = '' }) {
+        this.taskPage = page;
         this.project = project === '1';
         this.converting = false;
         this.goal = goal;
@@ -53,12 +56,18 @@ Alpine.data('taskEditor', () => ({
         this.sidebarOpen = false;
         this.editing = url;
         this.title = title;
+        this.newSubtasks = [];
         this.notes = JSON.parse(notes).map(note => ({...note, key: this.nextKey++}));
         this.error = '';
         this.$nextTick(() => {
             this.$refs.editor.showModal();
             this.$refs.title.focus();
         });
+    },
+
+    addSubtask() {
+        this.newSubtasks.push({ title: '', key: this.nextKey++ });
+        this.$nextTick(() => this.$refs.subtasks.querySelector('div:last-child input')?.focus());
     },
 
     addNote() {
@@ -71,6 +80,7 @@ Alpine.data('taskEditor', () => ({
         this.saving = true;
         this.error = '';
         const data = Object.fromEntries(new FormData(form));
+        data.new_subtasks = this.newSubtasks.map(item => item.title.trim()).filter(Boolean);
         data.note_entries = this.notes.map(({title, body}) => ({title, body}));
         if (this.editing) {
             if (this.converting) data.convert = true;

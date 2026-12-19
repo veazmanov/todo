@@ -22,6 +22,24 @@
                 :disabled="!project && !converting" placeholder="What should be true when this project is finished?"
                 class="td-input mt-2 resize-y font-normal"></textarea>
         </label>
+        <section>
+            <div class="flex items-center justify-between">
+                <h3 class="font-semibold text-sm">
+                    <span x-show="!editing">Subtasks</span>
+                    <a x-show="editing" :href="taskPage" target="_blank" rel="noopener" class="hover:underline">View subtasks ↗</a>
+                </h3>
+                <button type="button" class="td-btn td-btn-ghost" @click="addSubtask()">+ Add subtask</button>
+            </div>
+            <div x-ref="subtasks">
+                <template x-for="(subtask, index) in newSubtasks" :key="subtask.key">
+                    <div class="flex items-center gap-2 mt-2">
+                        <input class="td-input min-w-0" x-model="subtask.title" maxlength="255"
+                            aria-label="New subtask" placeholder="Next step…" @keydown.enter.prevent="if (subtask.title.trim()) addSubtask()">
+                        <button type="button" class="text-xs text-stone-600" @click="newSubtasks.splice(index, 1)">Remove</button>
+                    </div>
+                </template>
+            </div>
+        </section>
         <label class="text-sm">URL
             <input type="url" name="url" x-model="link" maxlength="2048" placeholder="https://…" class="td-input mt-2">
         </label>

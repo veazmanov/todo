@@ -40,10 +40,10 @@
         <form method="POST" action="{{ isset($project) ? route('projects.store', [$list, $project]) : route('tasks.store', $list) }}" class="mb-6 flex items-center gap-2">
             @csrf
             <input type="text" name="title" required maxlength="255" value="{{ old('title') }}"
-                @if (session('task_added') && $list->system_key) autofocus @endif
+                @if (session('task_added') && ($list->system_key || isset($project))) autofocus @endif
                 placeholder="{{ isset($project) ? 'Add a subtask…' : ($list->system_key === 'today' ? 'What do you need to do today?' : 'Add a task…') }}"
                 class="td-input-plain text-base min-w-0" style="border-bottom: 1px solid var(--line);">
-            @if ($list->system_key && !isset($project))
+            @if ($list->system_key || isset($project))
                 <button class="td-btn td-btn-solid" type="submit">Add</button>
             @endif
         </form>
@@ -71,6 +71,7 @@
                             class="td-input-plain td-task-title" style="padding: 0;"
                             onchange="this.form.requestSubmit()">
                         @include('lists.url')
+                        @include('lists.subtask-link')
                     </form>
 
                     @endif
@@ -116,9 +117,10 @@
                             @if ($task->is_project)
                                 @include('lists.project-link')
                             @else
-                            <p class="flex-1 min-w-0 td-task-title is-done" style="padding: 4px 2px;">
-                                {{ $task->title }}
-                            </p>
+                                <div class="flex-1 min-w-0">
+                                    <p class="td-task-title is-done">{{ $task->title }}</p>
+                                    @include('lists.subtask-link')
+                                </div>
 
                             @endif
                             @include('lists.details-button')

@@ -73,7 +73,7 @@ class Task extends Model
 
     public function scopeWithProgress(Builder $query): void
     {
-        $query->withCount([
+        $query->withExists('subtasks')->withCount([
             'subtasks' => fn ($q) => $q->visible(),
             'subtasks as done_count' => fn ($q) => $q->visible()->whereNotNull('completed_at'),
         ]);
@@ -81,12 +81,12 @@ class Task extends Model
 
     public function containerUrl(): string
     {
-        return $this->parent_id ? route('projects.show', $this->parent_id) : $this->list->pageUrl();
+        return $this->parent_id ? $this->parent->taskUrl() : $this->list->pageUrl();
     }
 
     public function taskUrl(): string
     {
-        return $this->is_project ? route('projects.show', $this) : $this->containerUrl().'#task-'.$this->id;
+        return route($this->is_project ? 'projects.show' : 'tasks.show', $this);
     }
 
     public function list(): BelongsTo
