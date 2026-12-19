@@ -13,17 +13,31 @@
                 placeholder="What’s on your mind?" class="td-input mt-2">
         </label>
         <label class="text-sm">Notes
-            <textarea name="notes" x-model="notes" maxlength="2000" :rows="editing ? 12 : 4"
+            <textarea name="notes" x-model="notes" maxlength="2000" :rows="editing ? 5 : 3"
                 placeholder="Add context, links or ideas…" class="td-input mt-2 resize-y"></textarea>
         </label>
-        <label x-show="!editing" class="text-sm">Save to
+        <label class="text-sm">Tags
+            <input name="tags" x-model="tags" maxlength="500" class="td-input mt-2" placeholder="work, teaching">
+        </label>
+        <label class="text-sm">Save to
             <select x-ref="destination" class="td-input mt-2">
-                <option value="{{ route('tasks.store', $inbox) }}">Inbox</option>
+                <option data-id="{{ $inbox->id }}" value="{{ route('tasks.store', $inbox) }}">Inbox</option>
                 @foreach ($lists as $destination)
-                    <option value="{{ route('tasks.store', $destination) }}">List · {{ $destination->name }}</option>
+                    <option data-id="{{ $destination->id }}" value="{{ route('tasks.store', $destination) }}">List · {{ $destination->name }}</option>
                 @endforeach
             </select>
         </label>
+        <div class="rounded-lg bg-stone-50 p-3 text-sm space-y-2">
+            <label class="block">Remind me on
+                <input type="date" name="remind_on" x-model="remindOn" class="td-input mt-2">
+            </label>
+            <p class="text-xs text-stone-600">Hidden until this date, except in Scheduled. Amsterdam time.</p>
+            <div class="flex justify-between gap-2" x-show="remindOn">
+                <label><input type="checkbox" name="email_reminder" value="1" x-model="emailReminder" :disabled="!remindOn">
+                    Email me at 09:00</label>
+                <button type="button" class="underline" @click="remindOn = ''; emailReminder = false">Clear</button>
+            </div>
+        </div>
         <p x-show="error" x-text="error" role="alert" class="td-error"></p>
         <div class="flex justify-end gap-2">
             <button type="button" class="td-btn td-btn-ghost" :disabled="saving" @click="$refs.editor.close()">Cancel</button>

@@ -35,11 +35,11 @@ class TodoList extends Model
 
     public function openTasks(): HasMany
     {
-        return $this->tasks()->whereNull('completed_at');
+        return $this->tasks()->visible()->whereNull('completed_at');
     }
 
     public function completedTasks(): HasMany
     {
-        return $this->tasks()->whereNotNull('completed_at');
+        return $this->tasks()->visible()->whereNotNull('completed_at');
     }
 }

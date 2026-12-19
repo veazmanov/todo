@@ -38,9 +38,10 @@
             <p class="td-error -mt-4 mb-4">{{ $message }}</p>
         @enderror
 
-        <div>
+        <div data-order="{{ route('tasks.order', $list) }}">
             @forelse ($openTasks as $task)
-                <div class="td-task-row">
+                <div class="td-task-row" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
+                    <button class="drag-handle" type="button" aria-label="Reorder {{ $task->title }}">⠿</button>
                     <form method="POST" action="{{ route('tasks.toggle', $task) }}">
                         @csrf
                         @method('PATCH')
@@ -53,6 +54,7 @@
                         <input type="text" name="title" value="{{ $task->title }}" maxlength="255"
                             class="td-input-plain td-task-title" style="padding: 0;"
                             onchange="this.form.requestSubmit()">
+                        @include('lists.tags')
                     </form>
 
                     @include('lists.details-button')

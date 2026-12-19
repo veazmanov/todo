@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Task;
+use App\Models\TodoList;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+class OrganisationController extends Controller
+{
+    public function order(Request $request, ?TodoList $list = null): Response
+    {
+        abort_if($list && $list->user_id !== $request->user()->id, 404);
+        $ids = $request->validate([
+            'ids' => ['required', 'array', 'list'],
+            'ids.*' => ['integer', 'distinct'],
+        ])['ids'];
+
+        DB::transaction(function () use ($request, $list, $ids) {
+            $query = $list ? $list->openTasks() : $request->user()->todoLists()->whereNull('system_key');
+            $rows = $query->lockForUpdate()->get()->keyBy('id');
+            $requested = array_map('intval', $ids);
+            sort($requested);
+            abort_unless($rows->keys()->sort()->values()->all() === $requested, 409);
+
+            // Preserve slots held by completed and scheduled tasks.
+            $positions = $rows->pluck('position')->sort()->values();
+            foreach ($ids as $index => $id) {
+                $rows[(int) $id]->update(['position' => $positions[$index]]);
+            }
+        });
+
+        return response()->noContent();
+    }
+
+    public function scheduled(Request $request): View
+    {
+        $tasks = $request->user()->tasks()->with('list')->whereNull('completed_at')
+            ->where('remind_on', '>', Task::today())->orderBy('remind_on')->paginate(40);
+
+        return view('lists.results', ['tasks' => $tasks, 'scheduled' => true]);
+    }
+
+    public function search(Request $request): View
+    {
+        $request->validate(['q' => ['nullable', 'string', 'max:500']]);
+        $term = trim((string) $request->input('q'));
+        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
+        $tasks = $request->user()->tasks()->visible()->with('list');
+        if (str_starts_with($term, '#')) {
+            $tasks->whereJsonContains('tags', mb_strtolower(substr($term, 1)));
+        } elseif ($term !== '') {
+            $tasks->where(function ($q) use ($pattern) {
+                $q->whereRaw("tasks.title LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("tasks.notes LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("todo_lists.name LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("tasks.tags LIKE ? ESCAPE '!'", [$pattern]);
+            });
+        }
+
+        return view('lists.results', [
+            'scheduled' => false,
+            'matches' => $term === '' ? collect() : $request->user()->todoLists()->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])->get(),
+            'tasks' => $tasks->latest('tasks.updated_at')->paginate(40)->withQueryString(),
+        ]);
+    }
+}

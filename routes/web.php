@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\OrganisationController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TodoListController;
 use Illuminate\Support\Facades\Route;
@@ -9,6 +10,11 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'profile.complete'])->group(function () {
+    Route::get('/search', [OrganisationController::class, 'search'])->name('search');
+    Route::get('/scheduled', [OrganisationController::class, 'scheduled'])->name('scheduled');
+    Route::patch('/order/lists', [OrganisationController::class, 'order'])->name('lists.order');
+    Route::patch('/order/tasks/{list}', [OrganisationController::class, 'order'])->name('tasks.order');
+
     Route::get('/overview', [TodoListController::class, 'overview'])->name('lists.overview');
     Route::get('/lists', [TodoListController::class, 'index'])->name('lists.index');
     Route::post('/lists', [TodoListController::class, 'store'])->name('lists.store');

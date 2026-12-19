@@ -181,3 +181,14 @@
         color: var(--error-red);
     }
 }
+
+.drag-handle {
+    cursor: grab;
+    touch-action: none;
+    color: var(--ink-soft);
+    padding: 6px 3px;
+}
+.drag-handle:active { cursor: grabbing; }
+.sortable-ghost { opacity: .35; }
+.td-task-row:target { background: #fffbeb; }
+.td-task-row { scroll-margin-top: 5rem; }

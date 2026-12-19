@@ -1,3 +1,4 @@
+import Sortable from 'sortablejs';
 import Alpine from 'alpinejs';
 
 window.Alpine = Alpine;
@@ -8,10 +9,18 @@ Alpine.data('taskEditor', () => ({
     editing: false,
     title: '',
     notes: '',
+    tags: '',
+    remindOn: '',
+    emailReminder: false,
     error: '',
     saving: false,
 
     shortcut(event) {
+        if (event.key === '/' && !this.$refs.editor.open && !event.target.matches('input, textarea, select, [contenteditable]')) {
+            event.preventDefault();
+            this.sidebarOpen = window.matchMedia('(max-width: 639px)').matches;
+            this.$nextTick(() => this.$refs.search.focus());
+        }
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
             event.preventDefault();
             if (!this.$refs.editor.open) this.capture();
@@ -23,7 +32,14 @@ Alpine.data('taskEditor', () => ({
         this.editTask({ title: '', notes: '', url: null });
     },
 
-    editTask({ title, notes, url }) {
+    editTask({ title, notes, url, tags = '', remind = '', email, list }) {
+        this.tags = tags;
+        this.remindOn = remind;
+        this.emailReminder = email === '1';
+        if (url) {
+            const select = this.$refs.destination;
+            select.selectedIndex = Array.from(select.options).findIndex(option => option.dataset.id === list);
+        }
         this.sidebarOpen = false;
         this.editing = url;
         this.title = title;
@@ -40,7 +56,10 @@ Alpine.data('taskEditor', () => ({
         this.saving = true;
         this.error = '';
         const data = new FormData(form);
-        if (this.editing) data.set('_method', 'PATCH');
+        if (this.editing) {
+            data.set('_method', 'PATCH');
+            data.set('todo_list_id', this.$refs.destination.selectedOptions[0].dataset.id);
+        }
 
         try {
             const response = await fetch(this.editing || this.$refs.destination.value, {
@@ -62,3 +81,61 @@ Alpine.data('taskEditor', () => ({
 }));
 
 Alpine.start();
+
+document.querySelectorAll('[data-order]').forEach(container => {
+    const sortable = Sortable.create(container, {
+        animation: 140,
+        handle: '.drag-handle',
+        draggable: '[data-id]',
+        async onEnd({ oldIndex, newIndex }) {
+            if (oldIndex === newIndex) return;
+            sortable.option('disabled', true);
+            try {
+                const response = await fetch(container.dataset.order, {
+                    method: 'PATCH',
+                    headers: {
+                        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
+                    body: JSON.stringify({ ids: sortable.toArray().map(Number) }),
+                });
+                if (response.status !== 204) throw new Error();
+            } catch {
+                alert('Could not save this order. Reloading the current list.');
+                window.location.reload();
+            } finally {
+                sortable.option('disabled', false);
+            }
+        },
+    });
+
+    container.addEventListener('keydown', event => {
+        if (!event.target.matches('.drag-handle') || sortable.option('disabled')) return;
+        const direction = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (!direction) return;
+        event.preventDefault();
+        const row = event.target.closest('[data-id]');
+        const oldIndex = Array.from(container.children).indexOf(row);
+        const newIndex = oldIndex + direction;
+        const sibling = container.children[newIndex];
+        if (!sibling) return;
+        if (direction < 0) sibling.before(row);
+        else sibling.after(row);
+        event.target.focus();
+        sortable.option('onEnd')({ oldIndex, newIndex });
+    });
+});
+
+// Keep a list left open overnight current without discarding drafts.
+const refreshAt = Number(document.body.dataset.refreshAt);
+if (refreshAt && refreshAt > Date.now()) {
+    const refresh = () => {
+        if (Date.now() < refreshAt || document.hidden || document.querySelector('dialog[open]')) return;
+        const dirty = Array.from(document.querySelectorAll('input:not(dialog input)'))
+            .some(input => input.value !== input.defaultValue);
+        if (!dirty) window.location.reload();
+    };
+    setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
+}

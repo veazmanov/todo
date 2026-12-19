@@ -14,10 +14,7 @@ class TaskController extends Controller
     {
         $this->authorizeList($request, $list);
 
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $validated = $this->fields($request);
 
         $nextPosition = ($list->tasks()->max('position') ?? -1) + 1;
 
@@ -34,12 +31,22 @@ class TaskController extends Controller
     {
         $this->authorizeTask($request, $task);
 
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $validated = $this->fields($request);
 
-        $task->update($validated);
+        if ($request->has('todo_list_id')) {
+            $request->validate(['todo_list_id' => ['integer', 'min:1']]);
+            $destination = $request->user()->todoLists()->findOrFail($request->integer('todo_list_id'));
+            if ($destination->id !== $task->todo_list_id) {
+                $task->list()->associate($destination);
+                $task->position = ($destination->tasks()->max('position') ?? -1) + 1;
+            }
+        }
+
+        $task->fill($validated);
+        if ($task->isDirty('remind_on')) {
+            $task->reminder_sent_at = null;
+        }
+        $task->save();
 
         if ($request->expectsJson()) {
             return response()->json(['saved' => true]);
@@ -67,6 +74,27 @@ class TaskController extends Controller
         $task->delete();
 
         return redirect()->route('lists.show', $list);
+    }
+
+    private function fields(Request $request): array
+    {
+        $fields = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'tags' => ['nullable', 'string', 'max:500'],
+            'remind_on' => ['nullable', 'date_format:Y-m-d'],
+            'email_reminder' => ['boolean'],
+        ]);
+        if (array_key_exists('tags', $fields)) {
+            $fields['tags'] = collect(explode(',', $fields['tags'] ?? ''))
+                ->map(fn ($tag) => mb_strtolower(trim(ltrim(trim($tag), '#'))))
+                ->reject(fn ($tag) => $tag === '')->uniqueStrict()->values()->all();
+        }
+        if ($request->has('remind_on') || $request->has('email_reminder')) {
+            $fields['email_reminder'] = $request->filled('remind_on') && $request->boolean('email_reminder');
+        }
+
+        return $fields;
     }
 
     protected function authorizeList(Request $request, TodoList $list): void

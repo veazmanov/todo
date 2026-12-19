@@ -15,7 +15,8 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body x-data="taskEditor" @keydown.window="shortcut($event)" x-init="$watch('sidebarOpen', open => { document.documentElement.style.overflow = open ? 'hidden' : '' })">
+<body data-refresh-at="{{ now(\App\Models\Task::TIMEZONE)->addDay()->startOfDay()->getTimestampMs() }}"
+    x-data="taskEditor" @keydown.window="shortcut($event)" x-init="$watch('sidebarOpen', open => { document.documentElement.style.overflow = open ? 'hidden' : '' })">
     <div class="flex min-h-screen">
         {{-- Mobile top bar: only shown below sm, gives access to the drawer --}}
         <div class="sm:hidden fixed top-0 inset-x-0 z-30 flex items-center justify-between px-4 py-3"
@@ -64,6 +65,10 @@
             <button type="button" class="td-btn td-btn-solid mb-4" @click="capture()">
                 + Quick capture <kbd class="ml-auto text-xs opacity-75" x-text="shortcutLabel"></kbd>
             </button>
+            <form action="{{ route('search') }}" class="mb-3">
+                <input x-ref="search" class="td-input" type="search" name="q" maxlength="500"
+                    placeholder="Search or #tag  /" aria-label="Search tasks and lists" value="{{ request()->routeIs('search') ? request('q') : '' }}">
+            </form>
             <nav class="flex-1 space-y-1 overflow-y-auto">
                 <a href="{{ route('lists.show', $inbox) }}"
                     class="td-sidebar-link {{ $activeList?->isInbox() ? 'is-active' : '' }}">
@@ -76,16 +81,22 @@
                     <span>{{ __('Overview') }}</span>
                 </a>
 
-                @foreach ($lists as $sidebarList)
-                    <a href="{{ route('lists.show', $sidebarList) }}"
-                        @click="sidebarOpen = false"
-                        class="td-sidebar-link {{ ($activeList && $activeList->id === $sidebarList->id) ? 'is-active' : '' }}">
-                        <span class="truncate">{{ $sidebarList->name }}</span>
-                        <span class="text-xs" style="color: var(--ink-soft);">
-                            {{ $sidebarList->open_tasks_count ?: '' }}
-                        </span>
-                    </a>
-                @endforeach
+                <a class="td-sidebar-link {{ request()->routeIs('scheduled') ? 'is-active' : '' }}" href="{{ route('scheduled') }}">Scheduled</a>
+                <div class="pt-3" data-order="{{ route('lists.order') }}">
+                    @foreach ($lists as $sidebarList)
+                        <div class="flex items-center" data-id="{{ $sidebarList->id }}">
+                            <button type="button" class="drag-handle" aria-label="Reorder {{ $sidebarList->name }}">⠿</button>
+                            <a href="{{ route('lists.show', $sidebarList) }}"
+                                @click="sidebarOpen = false"
+                                class="td-sidebar-link flex-1 min-w-0 {{ ($activeList && $activeList->id === $sidebarList->id) ? 'is-active' : '' }}">
+                                <span class="truncate">{{ $sidebarList->name }}</span>
+                                <span class="text-xs" style="color: var(--ink-soft);">
+                                    {{ $sidebarList->open_tasks_count ?: '' }}
+                                </span>
+                            </a>
+                        </div>
+                    @endforeach
+                </div>
             </nav>
 
             <form method="POST" action="{{ route('lists.store') }}" class="mt-4 pt-4 border-t"
@@ -106,6 +117,16 @@
         </aside>
 
         <main class="flex-1 min-w-0 pt-14 sm:pt-0">
+            @if ($due->isNotEmpty())
+                <section class="mx-auto max-w-2xl px-6 sm:px-10 mt-6" aria-label="Due reminders">
+                    <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+                        <h2 class="font-semibold mb-1">Reminders · {{ $due->count() }}</h2>
+                        @foreach ($due as $item)
+                            <a class="block py-1 hover:underline break-words" href="{{ route('lists.show', $item->todo_list_id) }}#task-{{ $item->id }}">{{ $item->title }}</a>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
             {{ $slot }}
         </main>
     </div>
