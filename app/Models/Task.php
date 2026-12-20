@@ -79,6 +79,30 @@ class Task extends Model
         ]);
     }
 
+    public function moveTo(TodoList $destination): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($destination) {
+            if ($destination->id !== $this->todo_list_id) {
+                $this->maybe_on = null;
+                $this->parent_id = null;
+                $this->list()->associate($destination);
+                $this->position = ($destination->tasks()->whereNull('parent_id')->max('position') ?? -1) + 1;
+            }
+
+            if ($this->exists && $this->isDirty('todo_list_id')) {
+                // Move one level at a time, keeping each subtree together.
+                $parents = [$this->id];
+                while ($parents) {
+                    $children = self::where('todo_list_id', $this->getOriginal('todo_list_id'))
+                        ->whereIn('parent_id', $parents);
+                    $parents = (clone $children)->pluck('id')->all();
+                    $children->update(['todo_list_id' => $this->todo_list_id]);
+                }
+            }
+            $this->save();
+        });
+    }
+
     public function containerUrl(): string
     {
         return $this->parent_id ? $this->parent->taskUrl() : $this->list->pageUrl();

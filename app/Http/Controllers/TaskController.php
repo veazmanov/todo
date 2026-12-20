@@ -37,6 +37,9 @@ class TaskController extends Controller
         $nextPosition = ($siblings->max('position') ?? -1) + 1;
 
         $task = $list->tasks()->make([...$validated, 'position' => $nextPosition, 'parent_id' => $project?->id]);
+        if (! $project && $list->system_key === 'today' && $request->boolean('maybe')) {
+            $task->maybe_on = Task::today();
+        }
         $this->saveInList($task, null, $request->input('new_subtasks', []));
         if ($project) {
             return redirect($project->taskUrl())->with('task_added', true);
@@ -46,7 +49,7 @@ class TaskController extends Controller
             return response()->json(['saved' => true], 201);
         }
 
-        return redirect($list->pageUrl())->with('task_added', true);
+        return redirect($list->pageUrl())->with('task_added', $task->maybe_on ? 'maybe' : 'default');
     }
 
     public function update(Request $request, Task $task): RedirectResponse|JsonResponse
@@ -95,10 +98,18 @@ class TaskController extends Controller
         $source = $task->list;
         abort_if(! $source->system_key || $task->parent_id || $task->isComplete(), 409);
         $request->validate([
-            'destination' => ['required', 'string', Rule::in(array_keys(TodoList::PLANNING))],
+            'destination' => ['required', 'string', Rule::in([...array_keys(TodoList::PLANNING), 'maybe'])],
         ]);
-        $destination = $request->user()->planningList($request->input('destination'));
-        $this->saveInList($task, $destination);
+        $key = $request->input('destination');
+        if ($source->system_key === 'today' && in_array($key, ['today', 'maybe'], true)) {
+            $task->maybe_on = $key === 'maybe' ? Task::today() : null;
+            $task->save();
+
+            return redirect($source->pageUrl())->with('moved_to', $task->maybe_on ? 'Maybe' : 'For sure');
+        }
+        abort_if($key === 'maybe', 422);
+        $destination = $request->user()->planningList($key);
+        $task->moveTo($destination);
 
         return redirect($source->pageUrl())->with('moved_to', $destination->name);
     }
@@ -106,23 +117,11 @@ class TaskController extends Controller
     private function saveInList(Task $task, ?TodoList $destination, array $newSubtasks = []): void
     {
         DB::transaction(function () use ($task, $destination, $newSubtasks) {
-            if ($destination && $destination->id !== $task->todo_list_id) {
-                $task->parent_id = null;
-                $task->list()->associate($destination);
-                $task->position = ($destination->tasks()->whereNull('parent_id')->max('position') ?? -1) + 1;
+            if ($destination) {
+                $task->moveTo($destination);
+            } else {
+                $task->save();
             }
-
-            if ($task->exists && $task->isDirty('todo_list_id')) {
-                // Move one level at a time, keeping each subtree together.
-                $parents = [$task->id];
-                while ($parents) {
-                    $children = Task::where('todo_list_id', $task->getOriginal('todo_list_id'))
-                        ->whereIn('parent_id', $parents);
-                    $parents = (clone $children)->pluck('id')->all();
-                    $children->update(['todo_list_id' => $task->todo_list_id]);
-                }
-            }
-            $task->save();
             if ($newSubtasks) {
                 $position = ($task->subtasks()->max('position') ?? -1) + 1;
                 foreach ($newSubtasks as $title) {
@@ -140,6 +139,9 @@ class TaskController extends Controller
     {
         $this->authorizeTask($request, $task);
 
+        if ($task->maybe_on && $task->maybe_on < Task::today()) {
+            $task->maybe_on = null;
+        }
         $task->update([
             'completed_at' => $task->isComplete() ? null : now(),
         ]);

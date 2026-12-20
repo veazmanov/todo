@@ -49,3 +49,31 @@ test('invalid destinations and individual nested moves are rejected', function (
     $this->patchJson(route('tasks.plan', $child), ['destination' => 'inbox'])->assertStatus(409);
     expect($list->tasks()->count())->toBe(2);
 });
+
+test('only unfinished Maybe tasks and their children return to Inbox at Amsterdam midnight', function () {
+    $this->travelTo(now('Europe/Amsterdam')->setTime(23, 59));
+    $user = User::factory()->create();
+    $today = $user->planningList('today');
+    $sure = $today->tasks()->create(['title' => 'Committed']);
+    $this->actingAs($user)->post(route('tasks.store', $today), ['title' => 'Optional', 'maybe' => 1])->assertRedirect('/today');
+    $maybe = $today->tasks()->whereTitle('Optional')->firstOrFail();
+    $child = $today->tasks()->create(['title' => 'Nested', 'parent_id' => $maybe->id]);
+    $done = $today->tasks()->create(['title' => 'Finished']);
+    $this->patch(route('tasks.plan', $sure), ['destination' => 'maybe'])->assertRedirect();
+    expect($sure->fresh()->maybe_on)->not->toBeNull();
+    $this->patch(route('tasks.plan', $sure), ['destination' => 'today'])->assertRedirect();
+    $this->patch(route('tasks.plan', $done), ['destination' => 'maybe'])->assertRedirect();
+    $this->patch(route('tasks.toggle', $done))->assertRedirect();
+    $this->get('/today')->assertSeeInOrder(['>For sure</h2>', 'Committed', '>Maybe</h2>', 'Optional'], false);
+    $this->patchJson(route('tasks.order', [$today, 'maybe' => 1]), ['ids' => [$maybe->id]])->assertNoContent();
+    $this->artisan('tasks:return-maybes')->assertSuccessful();
+    expect($maybe->fresh()->todo_list_id)->toBe($today->id);
+    $this->travel(1)->minute();
+    $this->artisan('tasks:return-maybes')->assertSuccessful();
+    $inbox = $user->inbox();
+    expect($inbox->openTasks()->sole()->id)->toBe($maybe->id)
+        ->and($maybe->fresh()->maybe_on)->toBeNull()
+        ->and($child->fresh()->todo_list_id)->toBe($inbox->id)
+        ->and($today->openTasks()->sole()->id)->toBe($sure->id)
+        ->and($today->completedTasks()->sole()->id)->toBe($done->id);
+});

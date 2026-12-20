@@ -24,6 +24,8 @@ class OrganisationController extends Controller
             $query = $list ? $list->openTasks() : $request->user()->todoLists()->whereNull('system_key');
             if ($project) {
                 $query = $project->subtasks()->visible()->whereNull('completed_at');
+            } elseif ($list?->system_key === 'today') {
+                $query->whereNull('maybe_on', 'and', $request->boolean('maybe'));
             }
             $rows = $query->lockForUpdate()->get()->keyBy('id');
             $requested = array_map('intval', $ids);
