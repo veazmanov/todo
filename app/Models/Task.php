@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Task extends Model
 {
@@ -17,6 +18,9 @@ class Task extends Model
         'title',
         'goal',
         'parent_id',
+        'blocked',
+        'blocked_reason',
+        'follow_up_on',
         'notes',
         'url',
         'note_entries',
@@ -31,6 +35,7 @@ class Task extends Model
     {
         return [
             'completed_at' => 'datetime',
+            'blocked' => 'boolean',
             'tags' => 'array',
             'note_entries' => 'array',
             'is_project' => 'boolean',
@@ -81,7 +86,7 @@ class Task extends Model
 
     public function moveTo(TodoList $destination): void
     {
-        \Illuminate\Support\Facades\DB::transaction(function () use ($destination) {
+        DB::transaction(function () use ($destination) {
             if ($destination->id !== $this->todo_list_id) {
                 $this->maybe_on = null;
                 $this->parent_id = null;

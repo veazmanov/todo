@@ -17,6 +17,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
 
     Route::get('/review', WeeklyReviewController::class)->name('review');
     Route::get('/search', [OrganisationController::class, 'search'])->name('search');
+    Route::get('/blocked', [OrganisationController::class, 'blocked'])->name('blocked');
     Route::get('/scheduled', [OrganisationController::class, 'scheduled'])->name('scheduled');
     Route::patch('/order/lists', [OrganisationController::class, 'order'])->name('lists.order');
     Route::patch('/order/tasks/{list}', [OrganisationController::class, 'order'])->name('tasks.order');

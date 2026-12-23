@@ -83,6 +83,7 @@
                     <span>{{ __('Overview') }}</span>
                 </a>
 
+                <a class="td-sidebar-link {{ request()->routeIs('blocked') ? 'is-active' : '' }}" href="{{ route('blocked') }}">Blocked</a>
                 <a class="td-sidebar-link {{ request()->routeIs('scheduled') ? 'is-active' : '' }}" href="{{ route('scheduled') }}">Scheduled</a>
                 <a class="td-sidebar-link {{ request()->routeIs('review') ? 'is-active' : '' }}" href="{{ route('review') }}">Weekly review</a>
                 <div class="pt-3" data-order="{{ route('lists.order') }}">

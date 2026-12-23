@@ -1,4 +1,6 @@
 <button type="button" class="td-btn td-btn-ghost shrink-0" aria-label="Details for {{ $task->title }}"
+    data-blocked="{{ (int) $task->blocked }}" data-reason="{{ $task->blocked_reason }}" data-follow="{{ $task->follow_up_on }}"
+    data-complete="{{ (int) $task->isComplete() }}"
     data-page="{{ $task->taskUrl() }}"
     data-project="{{ (int) $task->is_project }}" data-goal="{{ $task->goal }}"
     data-url="{{ route('tasks.update', $task) }}" data-title="{{ $task->title }}" data-notes="{{ json_encode($task->noteEntries()) }}"

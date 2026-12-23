@@ -7,6 +7,7 @@
             {{ $project->isComplete() ? 'Completed ' : '' }}{{ $project->is_project ? 'Project' : 'Task' }}
         </p>
         <h1 class="text-2xl font-semibold break-words">{{ $project->title }}</h1>
+        @include('lists.block-status', ['task' => $project])
         @include('lists.url', ['task' => $project])
     </div>
     @include('lists.details-button', ['task' => $project])

@@ -42,6 +42,16 @@ class OrganisationController extends Controller
         return response()->noContent();
     }
 
+    public function blocked(Request $request): View
+    {
+        $tasks = $request->user()->tasks()->with(['list', 'parent'])
+            ->where('blocked', true)->whereNull('completed_at')
+            ->orderByRaw('follow_up_on IS NULL')->orderBy('follow_up_on')->orderBy('tasks.id')
+            ->paginate(40);
+
+        return view('lists.blocked', ['tasks' => $tasks, 'today' => Task::today()]);
+    }
+
     public function scheduled(Request $request): View
     {
         $tasks = $request->user()->tasks()->with(['list', 'parent'])->whereNull('completed_at')

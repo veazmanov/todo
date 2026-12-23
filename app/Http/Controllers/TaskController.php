@@ -56,7 +56,9 @@ class TaskController extends Controller
     {
         $this->authorizeTask($request, $task);
 
-        $validated = $this->fields($request);
+        $validated = $this->fields($request, updating: true);
+
+        abort_if($task->isComplete() && $request->boolean('blocked'), 422);
 
         $convert = $request->boolean('convert');
         if ($convert && ! $task->is_project) {
@@ -143,6 +145,9 @@ class TaskController extends Controller
             $task->maybe_on = null;
         }
         $task->update([
+            'blocked' => false,
+            'blocked_reason' => null,
+            'follow_up_on' => null,
             'completed_at' => $task->isComplete() ? null : now(),
         ]);
 
@@ -161,14 +166,17 @@ class TaskController extends Controller
         return redirect($task->containerUrl());
     }
 
-    private function fields(Request $request): array
+    private function fields(Request $request, bool $updating = false): array
     {
         $request->validate([
             'new_subtasks' => ['array', 'list', 'max:100'],
             'new_subtasks.*' => ['required', 'string', 'max:255'],
         ]);
         $fields = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
+            'title' => [$updating && $request->has('note_entries') ? 'sometimes' : 'required', 'filled', 'string', 'max:255'],
+            'blocked' => ['boolean'],
+            'blocked_reason' => ['nullable', 'string', 'max:255', 'exclude_unless:blocked,true,1'],
+            'follow_up_on' => ['nullable', 'date_format:Y-m-d', 'exclude_unless:blocked,true,1'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'url' => ['nullable', 'string', 'url:http,https', 'max:2048'],
             'note_entries' => ['array', 'list', 'max:100'],
@@ -178,6 +186,10 @@ class TaskController extends Controller
             'remind_on' => ['nullable', 'date_format:Y-m-d'],
             'email_reminder' => ['boolean'],
         ]);
+        if ($request->has('blocked') && ! $request->boolean('blocked')) {
+            $fields['blocked_reason'] = null;
+            $fields['follow_up_on'] = null;
+        }
         if (isset($fields['note_entries'])) {
             $fields['notes'] = null;
         }

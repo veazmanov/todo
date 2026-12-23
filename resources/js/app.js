@@ -9,10 +9,19 @@ Alpine.data('taskEditor', () => ({
     editing: false,
     taskPage: null,
     title: '',
+    blocked: false,
+    complete: false,
+    reason: '',
+    follow: '',
     project: false,
     converting: false,
     goal: '',
     notes: [],
+    noteTimer: null,
+    noteSaving: false,
+    noteStatus: '',
+    savedNotes: '',
+    notesChanged: false,
     newSubtasks: [],
     link: '',
     expanded: false,
@@ -40,7 +49,11 @@ Alpine.data('taskEditor', () => ({
         this.editTask({ title: '', url: null });
     },
 
-    editTask({ title, notes = '[]', url, link = '', remind = '', email, list, page, project, goal = '' }) {
+    editTask({ blocked, complete, reason = '', follow = '', title, notes = '[]', url, link = '', remind = '', email, list, page, project, goal = '' }) {
+        this.blocked = blocked === '1';
+        this.complete = complete === '1';
+        this.reason = reason;
+        this.follow = follow;
         this.taskPage = page;
         this.project = project === '1';
         this.converting = false;
@@ -57,7 +70,10 @@ Alpine.data('taskEditor', () => ({
         this.editing = url;
         this.title = title;
         this.newSubtasks = [];
+        this.notesChanged = false;
+        this.noteStatus = '';
         this.notes = JSON.parse(notes).map(note => ({...note, key: this.nextKey++}));
+        this.savedNotes = this.notePayload();
         this.error = '';
         this.$nextTick(() => {
             this.$refs.editor.showModal();
@@ -75,11 +91,71 @@ Alpine.data('taskEditor', () => ({
         this.$nextTick(() => this.$refs.notes.querySelector('article:last-child input')?.focus());
     },
 
+    notePayload() {
+        return JSON.stringify(this.notes.map(({title, body}) => ({title, body})));
+    },
+
+    queueNotes() {
+        if (!this.editing) return;
+        clearTimeout(this.noteTimer);
+        this.noteStatus = 'Unsaved notes';
+        this.noteTimer = setTimeout(() => this.saveNotes(), 600);
+    },
+
+    async saveNotes() {
+        if (this.saving || this.noteSaving || !this.editing) return;
+        const payload = this.notePayload();
+        if (payload === this.savedNotes) {
+            this.noteStatus = 'Notes saved';
+            return;
+        }
+        if (this.notes.some(note => !note.title.trim())) {
+            this.noteStatus = 'Add a title to save your notes.';
+            return;
+        }
+        this.noteSaving = true;
+        this.noteStatus = 'Saving notes…';
+        try {
+            const response = await fetch(this.editing, {
+                method: 'PATCH',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
+                },
+                body: JSON.stringify({ note_entries: JSON.parse(payload) }),
+            });
+            if (!response.ok || !(await response.json()).saved) throw new Error();
+            this.savedNotes = payload;
+            this.notesChanged = true;
+            this.noteStatus = 'Notes saved';
+        } catch {
+            this.noteStatus = 'Notes not saved. Use Save changes to retry.';
+        } finally {
+            this.noteSaving = false;
+            if (this.notePayload() !== payload) this.queueNotes();
+        }
+    },
+
+    closeEditor() {
+        if (this.saving || this.noteSaving) return;
+        if (this.editing && this.notePayload() !== this.savedNotes && !confirm('Discard unsaved note changes?')) return;
+        clearTimeout(this.noteTimer);
+        this.$refs.editor.close();
+        if (this.notesChanged) window.location.reload();
+    },
+
     async save(form) {
-        if (this.saving) return;
+        if (this.saving || this.noteSaving) return;
+        clearTimeout(this.noteTimer);
         this.saving = true;
         this.error = '';
         const data = Object.fromEntries(new FormData(form));
+        data.blocked = this.blocked;
+        if (this.blocked) {
+            data.blocked_reason = this.reason;
+            data.follow_up_on = this.follow;
+        }
         data.new_subtasks = this.newSubtasks.map(item => item.title.trim()).filter(Boolean);
         data.note_entries = this.notes.map(({title, body}) => ({title, body}));
         if (this.editing) {

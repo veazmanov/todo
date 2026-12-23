@@ -36,6 +36,7 @@
                 <input type="text" name="title" value="{{ $task->title }}" maxlength="255"
                     class="td-input-plain td-task-title" style="padding: 0;"
                     onchange="this.form.requestSubmit()">
+                @include('lists.block-status')
                 @include('lists.url')
                 @include('lists.subtask-link')
             </form>
