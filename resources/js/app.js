@@ -186,29 +186,40 @@ Alpine.data('taskEditor', () => ({
 Alpine.start();
 
 document.querySelectorAll('[data-order]').forEach(container => {
+    const today = container.hasAttribute('data-today-section');
     const sortable = Sortable.create(container, {
+        group: today ? 'today' : undefined,
         animation: 140,
         handle: '.drag-handle',
         draggable: '[data-id]',
-        async onEnd({ oldIndex, newIndex }) {
-            if (oldIndex === newIndex) return;
-            sortable.option('disabled', true);
+        async onEnd({ oldIndex, newIndex, to = container, item }) {
+            const moved = to !== container;
+            if (!moved && oldIndex === newIndex) return;
+            const groups = today ? document.querySelectorAll('[data-today-section]') : [container];
+            const payload = { ids: Sortable.get(to).toArray().map(Number) };
+            if (moved) {
+                payload.moved_id = Number(item.dataset.id);
+                const action = item.querySelector('[data-switch-section]');
+                action.value = container.dataset.todaySection;
+                action.textContent = action.value === 'maybe' ? 'Maybe' : 'For sure';
+            }
+            groups.forEach(group => Sortable.get(group).option('disabled', true));
             try {
-                const response = await fetch(container.dataset.order, {
+                const response = await fetch(to.dataset.order, {
                     method: 'PATCH',
                     headers: {
                         'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content,
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
                     },
-                    body: JSON.stringify({ ids: sortable.toArray().map(Number) }),
+                    body: JSON.stringify(payload),
                 });
                 if (response.status !== 204) throw new Error();
             } catch {
                 alert('Could not save this order. Reloading the current list.');
                 window.location.reload();
             } finally {
-                sortable.option('disabled', false);
+                groups.forEach(group => Sortable.get(group).option('disabled', false));
             }
         },
     });

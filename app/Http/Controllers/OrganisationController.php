@@ -16,16 +16,28 @@ class OrganisationController extends Controller
         abort_if($list && $list->user_id !== $request->user()->id, 404);
         abort_if($project && $project->todo_list_id !== $list?->id, 404);
         $ids = $request->validate([
+            'moved_id' => ['sometimes', 'integer', 'min:1'],
             'ids' => ['required', 'array', 'list'],
             'ids.*' => ['integer', 'distinct'],
         ])['ids'];
 
-        DB::transaction(function () use ($request, $list, $project, $ids) {
+        $moved = $request->integer('moved_id');
+        abort_if($moved && ($project || $list?->system_key !== 'today'), 422);
+
+        DB::transaction(function () use ($request, $list, $project, $ids, $moved) {
             $query = $list ? $list->openTasks() : $request->user()->todoLists()->whereNull('system_key');
             if ($project) {
                 $query = $project->subtasks()->visible()->whereNull('completed_at');
             } elseif ($list?->system_key === 'today') {
-                $query->whereNull('maybe_on', 'and', $request->boolean('maybe'));
+                $maybe = $request->boolean('maybe');
+                if ($moved) {
+                    $task = $list->openTasks()->whereNull('maybe_on', 'and', ! $maybe)
+                        ->lockForUpdate()->find($moved);
+                    abort_unless($task, 409);
+                    $task->maybe_on = $maybe ? Task::today() : null;
+                    $task->save();
+                }
+                $query->whereNull('maybe_on', 'and', $maybe);
             }
             $rows = $query->lockForUpdate()->get()->keyBy('id');
             $requested = array_map('intval', $ids);

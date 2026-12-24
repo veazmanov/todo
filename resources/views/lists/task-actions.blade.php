@@ -12,7 +12,7 @@
             @method('PATCH')
             <p class="text-xs text-stone-500 px-3 py-1">Move to</p>
             @if ($list->system_key === 'today')
-                <button name="destination" value="{{ $task->maybe_on ? 'today' : 'maybe' }}"
+                <button name="destination" data-switch-section value="{{ $task->maybe_on ? 'today' : 'maybe' }}"
                     class="block w-full text-left text-sm rounded-md px-3 py-2 hover:bg-stone-100">{{ $task->maybe_on ? 'For sure' : 'Maybe' }}</button>
             @endif
             @foreach (\App\Models\TodoList::PLANNING as $key => $label)

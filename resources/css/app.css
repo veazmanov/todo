@@ -260,3 +260,15 @@
 .sortable-ghost { opacity: .35; }
 .td-task-row:target { background: var(--highlight); }
 .td-task-row { scroll-margin-top: 5rem; }
+
+[data-today-section]:not(:has([data-id]))::before {
+    content: "Drop a task here";
+    display: block;
+    padding: 1rem;
+    border: 1px dashed var(--line);
+    border-radius: 0.5rem;
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+    text-align: center;
+    pointer-events: none;
+}

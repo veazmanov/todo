@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Task;
 use App\Models\User;
 
 test('today is private, supports rapid capture and keeps unfinished tasks across midnight', function () {
@@ -76,4 +77,35 @@ test('only unfinished Maybe tasks and their children return to Inbox at Amsterda
         ->and($child->fresh()->todo_list_id)->toBe($inbox->id)
         ->and($today->openTasks()->sole()->id)->toBe($sure->id)
         ->and($today->completedTasks()->sole()->id)->toBe($done->id);
+});
+
+test('dragging between Today sections saves the drop position and works with an empty destination', function () {
+    $user = User::factory()->create();
+    $today = $user->planningList('today');
+    $this->actingAs($user)->get('/today')->assertSee('data-today-section="maybe"', false);
+    foreach (['First', 'Last', 'Middle'] as $position => $title) {
+        $tasks[] = $today->tasks()->create(compact('title', 'position'));
+    }
+    [$first, $last, $middle] = $tasks;
+    $maybe = route('tasks.order', [$today, 'maybe' => 1]);
+    foreach ([$first, $last] as $task) {
+        $ids[] = $task->id;
+        $this->patchJson($maybe, ['moved_id' => $task->id, 'ids' => $ids])->assertNoContent();
+    }
+    $this->patchJson($maybe, ['moved_id' => $middle->id, 'ids' => [$first->id, $middle->id, $last->id]])->assertNoContent();
+    expect($middle->fresh()->maybe_on)->toBe(Task::today());
+    $this->get('/today')->assertSeeInOrder(['>Maybe</h2>', 'value="First"', 'value="Middle"', 'value="Last"'], false);
+    $this->patchJson(route('tasks.order', $today), ['moved_id' => $middle->id, 'ids' => [$middle->id]])->assertNoContent();
+    expect($middle->fresh()->maybe_on)->toBeNull();
+});
+
+test('a stale or foreign drop cannot change Today membership', function () {
+    $user = User::factory()->create();
+    $today = $user->planningList('today');
+    $task = $today->tasks()->create(['title' => 'Keep here']);
+    $other = User::factory()->create()->planningList('today')->tasks()->create(['title' => 'Private']);
+    $url = route('tasks.order', [$today, 'maybe' => 1]);
+    $this->actingAs($user)->patchJson($url, ['moved_id' => $task->id, 'ids' => [$other->id]])->assertConflict();
+    $this->patchJson($url, ['moved_id' => $other->id, 'ids' => [$other->id]])->assertConflict();
+    expect($task->fresh()->maybe_on)->toBeNull()->and($other->fresh()->maybe_on)->toBeNull();
 });

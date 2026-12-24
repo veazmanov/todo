@@ -17,8 +17,9 @@
 @enderror
 @endif
 
-<div data-order="{{ isset($project) ? route('projects.order', [$list, $project]) : route('tasks.order', $maybe ? [$list, 'maybe' => 1] : $list) }}">
-    @forelse ($openTasks as $task)
+<div @if (!isset($project) && $list->system_key === 'today') data-today-section="{{ $maybe ? 'maybe' : 'today' }}" @endif
+    data-order="{{ isset($project) ? route('projects.order', [$list, $project]) : route('tasks.order', $maybe ? [$list, 'maybe' => 1] : $list) }}">
+    @foreach ($openTasks as $task)
         <div class="td-task-row" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
             <button class="drag-handle" type="button" aria-label="Reorder {{ $task->title }}">⠿</button>
             <form method="POST" action="{{ route('tasks.toggle', $task) }}">
@@ -49,9 +50,10 @@
                 @include('lists.delete-task')
             @endif
         </div>
-    @empty
+    @endforeach
+    @if ($openTasks->isEmpty() && (isset($project) || $list->system_key !== 'today'))
         <p class="text-sm py-6" style="color: var(--ink-soft);">
             {{ __('Nothing here yet — add your first task above.') }}
         </p>
-    @endforelse
+    @endif
 </div>
