@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Task;
 use App\Models\TodoList;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,23 @@ class OrganisationController extends Controller
             ->paginate(40);
 
         return view('lists.blocked', ['tasks' => $tasks, 'today' => Task::today()]);
+    }
+
+    public function done(Request $request, string $period): View
+    {
+        $today = now(Task::TIMEZONE)->startOfDay();
+        $start = $period === 'today' ? $today : $today->copy()->startOfWeek(CarbonInterface::MONDAY);
+        $tasks = $request->user()->tasks()->with(['list', 'parent'])
+            ->where('completed_at', '>=', $start->copy()->utc())
+            ->latest('completed_at')->get();
+
+        return view('lists.done', [
+            'title' => $period === 'today' ? 'Done today' : 'Done this week',
+            'dates' => $period === 'today' ? $today->format('l, j F') : $start->format('j M').' – '.$today->format('j M Y'),
+            'total' => $tasks->count(),
+            'days' => $tasks->groupBy(fn (Task $task) => $task->completed_at->timezone(Task::TIMEZONE)->format('l, j F')),
+            'showDays' => $period !== 'today',
+        ]);
     }
 
     public function scheduled(Request $request): View

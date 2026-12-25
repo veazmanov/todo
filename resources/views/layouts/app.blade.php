@@ -85,6 +85,9 @@
 
                 <a class="td-sidebar-link {{ request()->routeIs('blocked') ? 'is-active' : '' }}" href="{{ route('blocked') }}">Blocked</a>
                 <a class="td-sidebar-link {{ request()->routeIs('scheduled') ? 'is-active' : '' }}" href="{{ route('scheduled') }}">Scheduled</a>
+                @foreach (['today' => 'Done today', 'this-week' => 'Done this week'] as $period => $label)
+                    <a class="td-sidebar-link {{ request()->routeIs('done') && request()->route('period') === $period ? 'is-active' : '' }}" href="{{ route('done', $period) }}">{{ $label }}</a>
+                @endforeach
                 <a class="td-sidebar-link {{ request()->routeIs('review') ? 'is-active' : '' }}" href="{{ route('review') }}">Weekly review</a>
                 <div class="pt-3" data-order="{{ route('lists.order') }}">
                     @foreach ($lists as $sidebarList)
