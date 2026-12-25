@@ -21,6 +21,14 @@
                     class="block w-full text-left text-sm rounded-md px-3 py-2 hover:bg-stone-100">{{ $label }}</button>
             @endforeach
         </form>
+        <details class="mt-1 pt-1 border-t border-stone-200">
+            <summary class="cursor-pointer text-sm rounded-md px-3 py-2 hover:bg-stone-100">Defer</summary>
+            <form method="POST" action="{{ route('tasks.defer', $task) }}">
+                @csrf
+                @method('PATCH')
+                <button class="block w-full text-left text-sm rounded-md pl-6 pr-3 py-2 hover:bg-stone-100">2 weeks</button>
+            </form>
+        </details>
         <div class="mt-1 pt-1 border-t border-stone-200 [&_button]:w-full [&_button]:text-left [&_button]:px-3 [&_button]:py-2">
             @include('lists.delete-task')
         </div>

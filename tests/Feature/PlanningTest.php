@@ -109,3 +109,30 @@ test('a stale or foreign drop cannot change Today membership', function () {
     $this->patchJson($url, ['moved_id' => $other->id, 'ids' => [$other->id]])->assertConflict();
     expect($task->fresh()->maybe_on)->toBeNull()->and($other->fresh()->maybe_on)->toBeNull();
 });
+
+test('deferring a task keeps it in Scheduled for two Amsterdam calendar weeks', function () {
+    $this->travelTo(now(Task::TIMEZONE)->setDate(2026, 3, 20)->setTime(0, 15));
+    $user = User::factory()->create();
+    $task = $user->planningList('today')->tasks()->create(['title' => 'Check seedlings']);
+    $task->forceFill(['maybe_on' => Task::today(), 'reminder_sent_at' => now(), 'email_reminder' => true])->save();
+
+    $this->actingAs($user)->get('/today')->assertSeeInOrder(['Defer', route('tasks.defer', $task), '2 weeks']);
+    $this->patch(route('tasks.defer', $task))->assertRedirect('/today');
+    expect($task->refresh()->remind_on)->toBe('2026-04-03')
+        ->and($task->maybe_on)->toBeNull()
+        ->and($task->reminder_sent_at)->toBeNull()
+        ->and($task->email_reminder)->toBeTrue();
+
+    $this->travelTo(now(Task::TIMEZONE)->setDate(2026, 4, 2)->setTime(23, 59));
+    $this->get('/today')->assertDontSee('Check seedlings');
+    $this->get('/scheduled')->assertSee('Check seedlings');
+    $this->travel(1)->minute();
+    $this->get('/today')->assertSee('Actions for Check seedlings');
+    $this->get('/scheduled')->assertViewHas('tasks', fn ($tasks) => $tasks->isEmpty());
+});
+
+test('another user cannot defer a task', function () {
+    $task = User::factory()->create()->inbox()->tasks()->create(['title' => 'Renew pass']);
+    $this->actingAs(User::factory()->create())->patch(route('tasks.defer', $task))->assertNotFound();
+    expect($task->fresh()->remind_on)->toBeNull();
+});

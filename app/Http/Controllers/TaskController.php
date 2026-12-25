@@ -94,6 +94,19 @@ class TaskController extends Controller
         return redirect($task->containerUrl());
     }
 
+    public function defer(Request $request, Task $task): RedirectResponse
+    {
+        $this->authorizeTask($request, $task);
+        abort_if($task->isComplete(), 409);
+
+        $task->remind_on = now(Task::TIMEZONE)->addWeeks(2)->toDateString();
+        $task->reminder_sent_at = null;
+        $task->maybe_on = null;
+        $task->save();
+
+        return redirect($task->list->pageUrl());
+    }
+
     public function plan(Request $request, Task $task): RedirectResponse
     {
         $this->authorizeTask($request, $task);
