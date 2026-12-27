@@ -19,6 +19,7 @@
                             <input type="hidden" name="return_to" value="today">
                             <button type="submit" class="td-checkbox" aria-label="Mark {{ $next->title }} done"></button>
                         </form>
+                        @include('lists.delete-task', ['task' => $next, 'returnTo' => 'today'])
                         <a class="text-sm min-w-0 break-words hover:underline" href="{{ $project->pageUrl() }}">{{ $next->title }}</a>
                     </div>
                 @else

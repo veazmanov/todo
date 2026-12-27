@@ -6,8 +6,9 @@
         @csrf
         @method('PATCH')
         @include('lists.return-to')
-        <button type="submit" class="td-checkbox" aria-label="{{ __('Mark done') }}"></button>
+        <button type="submit" class="td-checkbox" aria-label="{{ __('Mark done') }}" title="Mark done"></button>
     </form>
+    @include('lists.delete-task')
 
     <div class="flex-1 min-w-0">
         <form method="POST" action="{{ route('tasks.update', $task) }}">
@@ -28,9 +29,7 @@
     </div>
 
     @include('lists.details-button')
-    @if ($task->parent_id)
-        @include('lists.delete-task')
-    @else
+    @unless ($task->parent_id)
         @include('lists.task-actions')
-    @endif
+    @endunless
 </div>

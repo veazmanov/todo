@@ -219,6 +219,25 @@
         transform: rotate(45deg);
     }
 
+    .td-dismiss {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        margin-top: 2px;
+        border-radius: 50%;
+        font-size: 16px;
+        line-height: 1;
+        color: var(--ink-soft);
+    }
+
+    .td-dismiss:hover,
+    .td-dismiss:focus-visible {
+        color: var(--error-red);
+        background: var(--chip);
+    }
+
     .td-task-title {
         font-size: 14px;
         color: var(--ink);

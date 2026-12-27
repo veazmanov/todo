@@ -86,3 +86,20 @@ test('open and completed tasks are split correctly on the list show page', funct
     expect($response->viewData('openTasks')->pluck('title')->all())->toBe(['Still to buy']);
     expect($response->viewData('completedTasks')->pluck('title')->all())->toBe(['Already bought']);
 });
+
+test('a task with subtasks can be deleted from its row or project card without a confirmation', function () {
+    $user = User::factory()->create();
+    $list = $user->planningList('today');
+    $task = $list->tasks()->create(['title' => 'Pack']);
+    $list->tasks()->create(['title' => 'Socks', 'parent_id' => $task->id]);
+
+    $this->actingAs($user)->get('/today')->assertOk()
+        ->assertSee('aria-label="Dismiss Pack"', false)->assertSee('name="confirm_project"', false)->assertDontSee('return confirm(', false);
+    $this->delete(route('tasks.destroy', $task), ['confirm_project' => 1])->assertRedirect('/today');
+    expect($list->tasks()->count())->toBe(0);
+
+    $project = $user->todoLists()->create(['name' => 'Garden']);
+    $step = $project->tasks()->create(['title' => 'Dig']);
+    $project->tasks()->create(['title' => 'Find spade', 'parent_id' => $step->id]);
+    $this->get('/today')->assertSeeInOrder(['Mark Dig done', 'value="today"', 'name="confirm_project"', 'Dismiss Dig'], false);
+});

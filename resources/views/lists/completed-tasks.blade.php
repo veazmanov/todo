@@ -14,12 +14,12 @@
                         @include('lists.return-to')
                         <button type="submit" class="td-checkbox" checked aria-label="{{ __('Mark not done') }}"></button>
                     </form>
+                    @include('lists.delete-task')
                     <div class="flex-1 min-w-0">
                         <p class="td-task-title is-done">{{ $task->title }}</p>
                         @include('lists.subtask-link')
                     </div>
                     @include('lists.details-button')
-                    @include('lists.delete-task')
                 </div>
             @endforeach
         </div>

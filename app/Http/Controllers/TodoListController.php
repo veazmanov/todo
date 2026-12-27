@@ -58,7 +58,7 @@ class TodoListController extends Controller
             'list' => $list,
             'projectOptions' => (clone $projects)->get(['id', 'name']),
             'dashboard' => $list->system_key === 'today'
-                ? $projects->where('is_active', true)->with('openProjectTasks.list')->get()
+                ? $projects->where('is_active', true)->with(['openProjectTasks' => fn ($query) => $query->withExists('subtasks')->with('list')])->get()
                 : collect(),
             'openTasks' => $list->openTasks()->withProgress()->with(['list', 'project'])->get(),
             'completedTasks' => $list->completedTasks()->withProgress()->reorder('completed_at', 'desc')->get(),
