@@ -7,6 +7,14 @@
         @if (session('task_added') && (session('task_added') === 'maybe') === $maybe && ($list->system_key || isset($project))) autofocus @endif
         placeholder="{{ isset($project) ? 'Add a subtask…' : ($maybe ? 'What might you do today?' : ($list->system_key === 'today' ? 'What do you need to do today?' : 'Add a task…')) }}"
         class="td-input-plain text-base min-w-0" style="border-bottom: 1px solid var(--line);">
+    @if (! isset($project) && $projectOptions->isNotEmpty())
+        <select name="project_id" aria-label="Project" class="td-input !w-32 shrink-0">
+            <option value="">No project</option>
+            @foreach ($projectOptions as $option)
+                <option value="{{ $option->id }}" @selected((bool) old('maybe') === $maybe && (int) old('project_id') === $option->id)>{{ $option->name }}</option>
+            @endforeach
+        </select>
+    @endif
     @if ($list->system_key || isset($project))
         <button class="td-btn td-btn-solid" type="submit">Add</button>
     @endif
@@ -20,36 +28,7 @@
 <div @if (!isset($project) && $list->system_key === 'today') data-today-section="{{ $maybe ? 'maybe' : 'today' }}" @endif
     data-order="{{ isset($project) ? route('projects.order', [$list, $project]) : route('tasks.order', $maybe ? [$list, 'maybe' => 1] : $list) }}">
     @foreach ($openTasks as $task)
-        <div class="td-task-row" data-id="{{ $task->id }}" id="task-{{ $task->id }}">
-            <button class="drag-handle" type="button" aria-label="Reorder {{ $task->title }}">⠿</button>
-            <form method="POST" action="{{ route('tasks.toggle', $task) }}">
-                @csrf
-                @method('PATCH')
-                <button type="submit" class="td-checkbox" aria-label="{{ __('Mark done') }}"></button>
-            </form>
-
-            @if ($task->is_project)
-                @include('lists.project-link')
-            @else
-            <form method="POST" action="{{ route('tasks.update', $task) }}" class="flex-1 min-w-0">
-                @csrf
-                @method('PATCH')
-                <input type="text" name="title" value="{{ $task->title }}" maxlength="255"
-                    class="td-input-plain td-task-title" style="padding: 0;"
-                    onchange="this.form.requestSubmit()">
-                @include('lists.block-status')
-                @include('lists.url')
-                @include('lists.subtask-link')
-            </form>
-
-            @endif
-            @include('lists.details-button')
-            @if ($list->system_key && !isset($project))
-                @include('lists.task-actions')
-            @else
-                @include('lists.delete-task')
-            @endif
-        </div>
+        @include('lists.task-row')
     @endforeach
     @if ($openTasks->isEmpty() && (isset($project) || $list->system_key !== 'today'))
         <p class="text-sm py-6" style="color: var(--ink-soft);">

@@ -15,8 +15,8 @@ class Task extends Model
 
     protected $fillable = [
         'todo_list_id',
+        'project_id',
         'title',
-        'goal',
         'parent_id',
         'blocked',
         'blocked_reason',
@@ -39,8 +39,19 @@ class Task extends Model
             'tags' => 'array',
             'note_entries' => 'array',
             'is_project' => 'boolean',
+            'is_next_step' => 'boolean',
             'email_reminder' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // A task stored directly in a project always belongs to it.
+        static::saving(function (Task $task) {
+            if ($task->isDirty('todo_list_id') && $task->list()->whereNull('system_key')->exists()) {
+                $task->project_id = $task->todo_list_id;
+            }
+        });
     }
 
     public const TIMEZONE = 'Europe/Amsterdam';
@@ -84,27 +95,70 @@ class Task extends Model
         ]);
     }
 
-    public function moveTo(TodoList $destination): void
+    /**
+     * Plan a task without losing its project. A project task leaving the
+     * plan goes back to its project instead of the Inbox.
+     */
+    public function moveTo(TodoList $destination, ?TodoList $project = null): void
     {
-        DB::transaction(function () use ($destination) {
-            if ($destination->id !== $this->todo_list_id) {
+        if (! $destination->system_key) {
+            $project = $destination;
+        } elseif ($project && $destination->isInbox()) {
+            $destination = $project;
+        }
+
+        DB::transaction(function () use ($destination, $project) {
+            $projectChanged = $project?->id !== $this->project_id;
+            if ($projectChanged) {
+                $this->is_next_step = false;
+                $this->project()->associate($project);
+            }
+            if ($destination->id !== $this->todo_list_id || ($projectChanged && $this->parent_id)) {
                 $this->maybe_on = null;
                 $this->parent_id = null;
                 $this->list()->associate($destination);
                 $this->position = ($destination->tasks()->whereNull('parent_id')->max('position') ?? -1) + 1;
             }
 
-            if ($this->exists && $this->isDirty('todo_list_id')) {
+            if ($this->exists && $this->isDirty(['todo_list_id', 'project_id'])) {
                 // Move one level at a time, keeping each subtree together.
                 $parents = [$this->id];
                 while ($parents) {
                     $children = self::where('todo_list_id', $this->getOriginal('todo_list_id'))
                         ->whereIn('parent_id', $parents);
                     $parents = (clone $children)->pluck('id')->all();
-                    $children->update(['todo_list_id' => $this->todo_list_id]);
+                    $children->update(['todo_list_id' => $this->todo_list_id, 'project_id' => $this->project_id]);
                 }
             }
             $this->save();
+        });
+    }
+
+    /** Turn this task into a project whose direct subtasks become its tasks. */
+    public function convertToProject(?string $goal): TodoList
+    {
+        return DB::transaction(function () use ($goal) {
+            $user = $this->list->user;
+            $notes = $this->noteEntries();
+            if ($this->blocked) {
+                $notes[] = ['title' => 'Blocked', 'body' => trim($this->blocked_reason.' '.$this->follow_up_on)];
+            }
+            if ($this->remind_on) {
+                $notes[] = ['title' => 'Reminder', 'body' => $this->remind_on];
+            }
+            $project = $user->todoLists()->create([
+                'name' => $this->title,
+                'goal' => $goal,
+                'url' => $this->url,
+                'note_entries' => $notes,
+                'position' => ($user->todoLists()->max('position') ?? -1) + 1,
+            ]);
+            foreach ($this->subtasks()->get() as $subtask) {
+                $subtask->moveTo($project);
+            }
+            $this->delete();
+
+            return $project;
         });
     }
 
@@ -115,12 +169,17 @@ class Task extends Model
 
     public function taskUrl(): string
     {
-        return route($this->is_project ? 'projects.show' : 'tasks.show', $this);
+        return route('tasks.show', $this);
     }
 
     public function list(): BelongsTo
     {
         return $this->belongsTo(TodoList::class, 'todo_list_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(TodoList::class, 'project_id');
     }
 
     public function isComplete(): bool

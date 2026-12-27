@@ -21,7 +21,7 @@ Artisan::command('tasks:return-maybes', function () {
         DB::transaction(function () use ($expired, $id) {
             // Recheck in case the task was completed or moved during rollover.
             $task = (clone $expired)->lockForUpdate()->find($id);
-            $task?->moveTo($task->list->user->inbox());
+            $task?->moveTo($task->list->user->inbox(), $task->project);
         });
     }
 });

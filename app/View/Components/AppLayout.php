@@ -14,13 +14,13 @@ class AppLayout extends Component
         public $activeList = null,
     ) {
         $user = auth()->user();
-        $this->due = $user->tasks()->due()->with('list')->orderBy('remind_on')->get(['tasks.id', 'tasks.title', 'tasks.todo_list_id', 'tasks.parent_id', 'tasks.is_project']);
+        $this->due = $user->tasks()->due()->with('list')->orderBy('remind_on')->get(['tasks.id', 'tasks.title', 'tasks.todo_list_id', 'tasks.parent_id']);
         $existing = $user->todoLists()->whereNotNull('system_key')->withCount('openTasks')->get()->keyBy('system_key');
         $this->planning = collect(TodoList::PLANNING)->map(fn ($name, $key) => $existing->get($key)
             ?? $user->planningList($key)->loadCount('openTasks'));
         $this->inbox = $this->planning['inbox'];
-        $this->lists ??= $user->todoLists()->whereNull('system_key')
-            ->withCount('openTasks')->orderBy('position')->get();
+        $this->lists ??= $user->todoLists()->projects()->whereNull('finished_at')
+            ->withCount('openProjectTasks')->orderBy('position')->get();
     }
 
     public Collection $planning;

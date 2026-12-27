@@ -17,17 +17,21 @@
                 <p class="text-sm text-stone-500 mb-2">
                     @switch($name)
                         @case('Completed') Finished in the last seven days. @break
-                        @case('Inbox') Move each task to a list, schedule it or turn it into a project. @break
-                        @case('Projects') These projects have no open subtasks. Pick a next step or finish the project. @break
+                        @case('Inbox') Give each task a project, schedule it or turn it into a project. @break
+                        @case('Projects') These projects have no open tasks. Pick a next step or finish the project. @break
                         @case('Stale tasks') Untouched for 30 days. Decide what still matters. @break
                     @endswitch
                 </p>
                 @forelse ($items as $task)
+                    @if ($name === 'Projects')
+                        <a class="td-task-row hover:underline" href="{{ $task->pageUrl() }}">{{ $task->name }}</a>
+                        @continue
+                    @endif
                     <div class="td-task-row">
                         <div class="min-w-0 flex-1">
                             <a class="break-words hover:underline" href="{{ $task->taskUrl() }}">{{ $task->title }}</a>
                             <p class="text-xs text-stone-500">
-                                {{ $task->list->name }}
+                                @include('lists.location')
                                 @if ($task->completed_at) · {{ $task->completed_at->timezone(\App\Models\Task::TIMEZONE)->format('j M') }} @endif
                             </p>
                         </div>

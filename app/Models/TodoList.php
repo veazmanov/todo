@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class TodoList extends Model
 {
@@ -16,7 +18,21 @@ class TodoList extends Model
         'name',
         'position',
         'system_key',
+        'goal',
+        'url',
+        'note_entries',
+        'is_active',
+        'finished_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'note_entries' => 'array',
+            'is_active' => 'boolean',
+            'finished_at' => 'datetime',
+        ];
+    }
 
     public const PLANNING = [
         'today' => 'Today',
@@ -50,6 +66,54 @@ class TodoList extends Model
     public function openTasks(): HasMany
     {
         return $this->tasks()->whereNull('parent_id')->visible()->whereNull('completed_at');
+    }
+
+    /** Every top-level task of this project, wherever it is planned. */
+    public function projectTasks(): HasMany
+    {
+        return $this->hasMany(Task::class, 'project_id')->whereNull('parent_id')->visible()->orderBy('position');
+    }
+
+    public function openProjectTasks(): HasMany
+    {
+        return $this->projectTasks()->whereNull('completed_at');
+    }
+
+    public function completedProjectTasks(): HasMany
+    {
+        return $this->projectTasks()->whereNotNull('completed_at');
+    }
+
+    public function scopeProjects(Builder $query): void
+    {
+        $query->whereNull('system_key');
+    }
+
+    /**
+     * Open tasks by urgency: planned first, then manual order, blocked last.
+     *
+     * @return Collection<int, Task>
+     */
+    public function pressingTasks(): Collection
+    {
+        return $this->openProjectTasks
+            ->sortBy(fn (Task $task) => [array_search($this->urgency($task), self::URGENCY), $task->position, $task->id])
+            ->values();
+    }
+
+    /** The pinned next step, or the most pressing task that is not blocked. */
+    public function nextStep(): ?Task
+    {
+        $tasks = $this->pressingTasks();
+
+        return $tasks->firstWhere('is_next_step', true) ?? $tasks->firstWhere('blocked', false);
+    }
+
+    public const URGENCY = ['Today', 'This Week', 'Not planned', 'Someday', 'Blocked'];
+
+    public function urgency(Task $task): string
+    {
+        return $task->blocked ? 'Blocked' : (self::PLANNING[$task->list->system_key ?? ''] ?? 'Not planned');
     }
 
     public function completedTasks(): HasMany

@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Task;
 use App\Models\TodoList;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class TodoListController extends Controller
@@ -22,11 +25,11 @@ class TodoListController extends Controller
     public function overview(Request $request): View
     {
         $lists = $request->user()->todoLists()
-            ->whereNull('system_key')
-            ->withCount(['openTasks', 'completedTasks'])
-            ->withMax(['tasks as last_task_added_at' => fn ($q) => $q->whereNull('parent_id')->visible()], 'created_at')
+            ->projects()
+            ->withCount(['openProjectTasks', 'completedProjectTasks'])
+            ->withMax('projectTasks as last_task_added_at', 'created_at')
             ->withCasts(['last_task_added_at' => 'datetime'])
-            ->with(['openTasks' => fn ($query) => $query->limit(3)])
+            ->with(['openProjectTasks' => fn ($query) => $query->limit(3)])
             ->get()
             ->sortByDesc(fn (TodoList $list) => ($list->last_task_added_at ?? $list->created_at)->getTimestamp())
             ->values();
@@ -45,10 +48,36 @@ class TodoListController extends Controller
     {
         $this->authorizeList($request, $list);
 
+        if (! $list->system_key) {
+            return $this->showProject($list);
+        }
+
+        $projects = $request->user()->todoLists()->projects()->whereNull('finished_at')->orderBy('position');
+
         return view('lists.show', [
             'list' => $list,
-            'openTasks' => $list->openTasks()->withProgress()->get(),
+            'projectOptions' => (clone $projects)->get(['id', 'name']),
+            'dashboard' => $list->system_key === 'today'
+                ? $projects->where('is_active', true)->with('openProjectTasks.list')->get()
+                : collect(),
+            'openTasks' => $list->openTasks()->withProgress()->with(['list', 'project'])->get(),
             'completedTasks' => $list->completedTasks()->withProgress()->reorder('completed_at', 'desc')->get(),
+        ]);
+    }
+
+    private function showProject(TodoList $project): View
+    {
+        $project->load(['openProjectTasks' => fn ($query) => $query->withProgress()->with('list')]);
+        $tasks = $project->pressingTasks();
+        $nextStep = $project->nextStep();
+
+        return view('lists.project', [
+            'list' => $project,
+            'openTasks' => $tasks,
+            'nextStep' => $nextStep,
+            'groups' => $tasks->reject(fn (Task $task) => $task->is($nextStep))
+                ->groupBy(fn (Task $task) => $project->urgency($task)),
+            'completedTasks' => $project->completedProjectTasks()->withProgress()->reorder('completed_at', 'desc')->get(),
         ]);
     }
 
@@ -68,16 +97,31 @@ class TodoListController extends Controller
         return redirect()->route('lists.show', $list);
     }
 
-    public function update(Request $request, TodoList $list): RedirectResponse
+    public function update(Request $request, TodoList $list): RedirectResponse|JsonResponse
     {
         $this->authorizeList($request, $list);
         abort_if($list->system_key !== null, 403);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-        ]);
+        $list->update($request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'goal' => ['nullable', 'string', 'max:2000'],
+            'is_active' => ['boolean'],
+            ...$this->noteAndLinkRules(),
+        ]));
 
-        $list->update($validated);
+        if ($request->expectsJson()) {
+            return response()->json(['saved' => true]);
+        }
+
+        return redirect()->route('lists.show', $list);
+    }
+
+    public function finish(Request $request, TodoList $list): RedirectResponse
+    {
+        $this->authorizeList($request, $list);
+        abort_if($list->system_key !== null, 403);
+
+        $list->update(['finished_at' => $list->finished_at ? null : now()]);
 
         return redirect()->route('lists.show', $list);
     }
@@ -87,7 +131,11 @@ class TodoListController extends Controller
         $this->authorizeList($request, $list);
         abort_if($list->system_key !== null, 403);
 
-        $list->delete();
+        DB::transaction(function () use ($list) {
+            // Includes tasks currently planned in Today, This Week or Someday.
+            Task::where('project_id', $list->id)->delete();
+            $list->delete();
+        });
 
         return redirect()->route('planning', 'today');
     }

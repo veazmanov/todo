@@ -6,10 +6,7 @@
             <div class="td-task-row">
                 <div class="flex-1 min-w-0 break-words">
                     <div class="text-xs text-stone-600 mb-1">
-                        <a class="hover:underline" href="{{ $task->list->pageUrl() }}">{{ $task->list->name }}</a>
-                        @if ($task->parent)
-                            / <a class="hover:underline" href="{{ $task->containerUrl() }}">{{ $task->parent->title }}</a>
-                        @endif
+                        @include('lists.location')
                     </div>
                     <a class="font-semibold hover:underline" href="{{ $task->taskUrl() }}">{{ $task->title }}</a>
                     @if ($task->blocked_reason)

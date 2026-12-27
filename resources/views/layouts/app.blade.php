@@ -29,7 +29,7 @@
                 </svg>
             </button>
             <span class="font-semibold text-sm truncate px-2" style="color: var(--ink);">
-                {{ $activeList->name ?? (request()->routeIs('lists.overview') ? __('Overview') : config('app.name', 'To-Do')) }}
+                {{ $activeList->name ?? (request()->routeIs('lists.overview') ? __('All projects') : config('app.name', 'To-Do')) }}
             </span>
             <button type="button" class="td-btn td-btn-solid" @click="capture()" aria-label="Quick capture">+</button>
         </div>
@@ -68,7 +68,7 @@
             </button>
             <form action="{{ route('search') }}" class="mb-3">
                 <input x-ref="search" class="td-input" type="search" name="q" maxlength="500"
-                    placeholder="Search  /" aria-label="Search tasks and lists" value="{{ request()->routeIs('search') ? request('q') : '' }}">
+                    placeholder="Search  /" aria-label="Search tasks and projects" value="{{ request()->routeIs('search') ? request('q') : '' }}">
             </form>
             <nav class="flex-1 space-y-1 overflow-y-auto">
                 @foreach ($planning as $plan)
@@ -80,7 +80,7 @@
                 <a href="{{ route('lists.overview') }}"
                     @click="sidebarOpen = false"
                     class="td-sidebar-link mb-3 {{ request()->routeIs('lists.overview') ? 'is-active' : '' }}">
-                    <span>{{ __('Overview') }}</span>
+                    <span>{{ __('All projects') }}</span>
                 </a>
 
                 <a class="td-sidebar-link {{ request()->routeIs('blocked') ? 'is-active' : '' }}" href="{{ route('blocked') }}">Blocked</a>
@@ -89,7 +89,8 @@
                     <a class="td-sidebar-link {{ request()->routeIs('done') && request()->route('period') === $period ? 'is-active' : '' }}" href="{{ route('done', $period) }}">{{ $label }}</a>
                 @endforeach
                 <a class="td-sidebar-link {{ request()->routeIs('review') ? 'is-active' : '' }}" href="{{ route('review') }}">Weekly review</a>
-                <div class="pt-3" data-order="{{ route('lists.order') }}">
+                <h2 class="px-3 pt-4 text-xs font-semibold text-stone-500">Projects</h2>
+                <div class="pt-1" data-order="{{ route('lists.order') }}">
                     @foreach ($lists as $sidebarList)
                         <div class="flex items-center" data-id="{{ $sidebarList->id }}">
                             <button type="button" class="drag-handle" aria-label="Reorder {{ $sidebarList->name }}">⠿</button>
@@ -98,7 +99,7 @@
                                 class="td-sidebar-link flex-1 min-w-0 {{ ($activeList && $activeList->id === $sidebarList->id) ? 'is-active' : '' }}">
                                 <span class="truncate">{{ $sidebarList->name }}</span>
                                 <span class="text-xs" style="color: var(--ink-soft);">
-                                    {{ $sidebarList->open_tasks_count ?: '' }}
+                                    {{ $sidebarList->open_project_tasks_count ?: '' }}
                                 </span>
                             </a>
                         </div>
@@ -112,12 +113,12 @@
                 <template x-if="!open">
                     <button type="button" @click="open = true; $nextTick(() => $refs.name.focus())"
                         class="td-sidebar-link w-full text-left">
-                        + {{ __('New list') }}
+                        + {{ __('New project') }}
                     </button>
                 </template>
                 <template x-if="open">
                     <input x-ref="name" type="text" name="name" x-model="name" required maxlength="255"
-                        placeholder="{{ __('List name') }}" class="td-input"
+                        placeholder="{{ __('Project name') }}" class="td-input"
                         @keydown.escape="open = false" @blur="if (!name) open = false">
                 </template>
             </form>

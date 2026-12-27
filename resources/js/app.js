@@ -14,6 +14,10 @@ Alpine.data('taskEditor', () => ({
     reason: '',
     follow: '',
     project: false,
+    active: true,
+    home: '',
+    savedHome: '',
+    savedPlan: '',
     converting: false,
     goal: '',
     notes: [],
@@ -46,26 +50,31 @@ Alpine.data('taskEditor', () => ({
     capture() {
         const select = this.$refs.destination;
         select.selectedIndex = Array.from(select.options).findIndex(option => option.dataset.id === select.dataset.default);
-        this.editTask({ title: '', url: null });
+        this.editTask({ title: '', url: null, home: select.dataset.project });
     },
 
-    editTask({ blocked, complete, reason = '', follow = '', title, notes = '[]', url, link = '', remind = '', email, list, page, project, goal = '' }) {
+    editTask({ blocked, complete, reason = '', follow = '', title, notes = '[]', url, link = '', remind = '', email, list, page, project, active, home = '', goal = '' }) {
         this.blocked = blocked === '1';
         this.complete = complete === '1';
         this.reason = reason;
         this.follow = follow;
         this.taskPage = page;
         this.project = project === '1';
+        this.active = active !== '0';
+        this.home = home;
+        this.savedHome = home;
         this.converting = false;
         this.goal = goal;
         this.link = link;
         this.expanded = false;
         this.remindOn = remind;
         this.emailReminder = email === '1';
+        const select = this.$refs.destination;
         if (url) {
-            const select = this.$refs.destination;
-            select.selectedIndex = Array.from(select.options).findIndex(option => option.dataset.id === list);
+            // Unplanned project tasks are stored in the project, shown here as the first option.
+            select.selectedIndex = Math.max(0, Array.from(select.options).findIndex(option => option.dataset.id === list));
         }
+        this.savedPlan = select.value;
         this.sidebarOpen = false;
         this.editing = url;
         this.title = title;
@@ -150,17 +159,26 @@ Alpine.data('taskEditor', () => ({
         clearTimeout(this.noteTimer);
         this.saving = true;
         this.error = '';
-        const data = Object.fromEntries(new FormData(form));
-        data.blocked = this.blocked;
-        if (this.blocked) {
-            data.blocked_reason = this.reason;
-            data.follow_up_on = this.follow;
+        let data = Object.fromEntries(new FormData(form));
+        if (this.project) {
+            data = { _token: data._token, name: this.title, goal: this.goal, url: this.link, is_active: this.active };
+        } else {
+            data.blocked = this.blocked;
+            if (this.blocked) {
+                data.blocked_reason = this.reason;
+                data.follow_up_on = this.follow;
+            }
+            data.new_subtasks = this.newSubtasks.map(item => item.title.trim()).filter(Boolean);
         }
-        data.new_subtasks = this.newSubtasks.map(item => item.title.trim()).filter(Boolean);
         data.note_entries = this.notes.map(({title, body}) => ({title, body}));
         if (this.editing) {
             if (this.converting) data.convert = true;
-            data.todo_list_id = this.$refs.destination.selectedOptions[0].dataset.id;
+            if (!this.project && (this.home !== this.savedHome || this.$refs.destination.value !== this.savedPlan)) {
+                data.todo_list_id = this.$refs.destination.selectedOptions[0].dataset.id;
+                data.project_id = this.home || null;
+            }
+        } else {
+            data.project_id = this.home || null;
         }
 
         try {

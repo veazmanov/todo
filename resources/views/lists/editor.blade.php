@@ -22,7 +22,7 @@
                 :disabled="!project && !converting" placeholder="What should be true when this project is finished?"
                 class="td-input mt-2 resize-y font-normal"></textarea>
         </label>
-        <section>
+        <section x-show="!project">
             <div class="flex items-center justify-between">
                 <h3 class="font-semibold text-sm">
                     <span x-show="!editing">Subtasks</span>
@@ -64,7 +64,7 @@
                 </template>
             </div>
         </section>
-        <section x-show="!complete" class="rounded-lg border border-stone-200 p-3 text-sm space-y-3">
+        <section x-show="!complete && !project" class="rounded-lg border border-stone-200 p-3 text-sm space-y-3">
             <label class="flex items-center gap-2 font-semibold">
                 <input type="checkbox" x-model="blocked"> Blocked
             </label>
@@ -78,18 +78,32 @@
                 <p class="text-xs">Optional. The date highlights this task in Blocked without sending an email.</p>
             </div>
         </section>
-        <label class="text-sm">Save to
-            <select x-ref="destination" data-default="{{ request()->routeIs('planning') ? $activeList->id : $inbox->id }}" class="td-input mt-2">
-                <option data-id="{{ $inbox->id }}" value="{{ route('tasks.store', $inbox) }}">Inbox</option>
-                @foreach ($planning->except('inbox') as $plan)
-                    <option data-id="{{ $plan->id }}" value="{{ route('tasks.store', $plan) }}">{{ $plan->name }}</option>
-                @endforeach
-                @foreach ($lists as $destination)
-                    <option data-id="{{ $destination->id }}" value="{{ route('tasks.store', $destination) }}">List · {{ $destination->name }}</option>
-                @endforeach
-            </select>
+        <div class="grid gap-4 sm:grid-cols-2" x-show="!project">
+            <label class="text-sm">Project
+                <select x-model="home" class="td-input mt-2">
+                    <option value="">No project</option>
+                    @foreach ($lists as $destination)
+                        <option value="{{ $destination->id }}">{{ $destination->name }}</option>
+                    @endforeach
+                    @if ($activeList && ! $activeList->system_key && ! $lists->contains('id', $activeList->id))
+                        <option value="{{ $activeList->id }}">{{ $activeList->name }}</option>
+                    @endif
+                </select>
+            </label>
+            <label class="text-sm">Plan for
+                <select x-ref="destination" data-default="{{ request()->routeIs('planning') ? $activeList->id : $inbox->id }}"
+                    data-project="{{ $activeList && ! $activeList->system_key ? $activeList->id : '' }}" class="td-input mt-2">
+                    <option data-id="{{ $inbox->id }}" value="{{ route('tasks.store', $inbox) }}" x-text="home ? 'Not planned' : 'Inbox'">Inbox</option>
+                    @foreach ($planning->except('inbox') as $plan)
+                        <option data-id="{{ $plan->id }}" value="{{ route('tasks.store', $plan) }}">{{ $plan->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+        </div>
+        <label class="flex items-center gap-2 text-sm" x-show="project">
+            <input type="checkbox" x-model="active"> Show on Today
         </label>
-        <div class="rounded-lg bg-stone-50 p-3 text-sm space-y-2">
+        <div class="rounded-lg bg-stone-50 p-3 text-sm space-y-2" x-show="!project">
             <label class="block">Remind me on
                 <input type="date" name="remind_on" x-model="remindOn" class="td-input mt-2">
             </label>

@@ -19,11 +19,10 @@ class WeeklyReviewController extends Controller
             'Completed' => $user->tasks()->visible()
                 ->whereBetween('completed_at', [$start->copy()->utc(), $now->copy()->utc()])
                 ->latest('completed_at'),
-            'Inbox' => $user->inbox()->openTasks()->where('is_project', false),
-            'Projects' => (clone $open)->where('is_project', true)
-                ->whereDoesntHave('subtasks', fn ($query) => $query->whereNull('completed_at'))
-                ->oldest('tasks.updated_at'),
-            'Stale tasks' => (clone $open)->where('is_project', false)
+            'Inbox' => $user->inbox()->openTasks(),
+            'Projects' => $user->todoLists()->projects()->where('is_active', true)->whereNull('finished_at')
+                ->whereDoesntHave('openProjectTasks')->oldest('updated_at'),
+            'Stale tasks' => (clone $open)
                 ->where('tasks.updated_at', '<', $now->copy()->subDays(30)->utc())
                 ->where(fn ($q) => $q->whereNull('remind_on')->orWhere('remind_on', '<', $now->copy()->subDays(30)->toDateString()))
                 ->oldest('tasks.updated_at'),
@@ -31,8 +30,8 @@ class WeeklyReviewController extends Controller
 
         return view('lists.review', [
             'period' => $start->format('j M').' – '.$now->format('j M Y'),
-            'sections' => collect($sections)->map(fn ($query, $name) => $query->with('list')
-                ->paginate(10, ['tasks.*'], str($name)->slug()->toString())->withQueryString()),
+            'sections' => collect($sections)->map(fn ($query, $name) => ($name === 'Projects' ? $query : $query->with(['list', 'project', 'parent']))
+                ->paginate(10, [$name === 'Projects' ? '*' : 'tasks.*'], str($name)->slug()->toString())->withQueryString()),
         ]);
     }
 }
