@@ -15,6 +15,7 @@ Alpine.data('taskEditor', () => ({
     follow: '',
     project: false,
     active: true,
+    type: 'standard',
     home: '',
     savedHome: '',
     savedPlan: '',
@@ -53,7 +54,7 @@ Alpine.data('taskEditor', () => ({
         this.editTask({ title: '', url: null, home: select.dataset.project });
     },
 
-    editTask({ blocked, complete, reason = '', follow = '', title, notes = '[]', url, link = '', remind = '', email, list, page, project, active, home = '', goal = '' }) {
+    editTask({ blocked, complete, reason = '', follow = '', title, notes = '[]', url, link = '', remind = '', email, list, page, project, active, type = 'standard', home = '', goal = '' }) {
         this.blocked = blocked === '1';
         this.complete = complete === '1';
         this.reason = reason;
@@ -61,6 +62,7 @@ Alpine.data('taskEditor', () => ({
         this.taskPage = page;
         this.project = project === '1';
         this.active = active !== '0';
+        this.type = type;
         this.home = home;
         this.savedHome = home;
         this.converting = false;
@@ -161,7 +163,7 @@ Alpine.data('taskEditor', () => ({
         this.error = '';
         let data = Object.fromEntries(new FormData(form));
         if (this.project) {
-            data = { _token: data._token, name: this.title, goal: this.goal, url: this.link, is_active: this.active };
+            data = { _token: data._token, name: this.title, goal: this.goal, url: this.link, is_active: this.active, type: this.type };
         } else {
             data.blocked = this.blocked;
             if (this.blocked) {

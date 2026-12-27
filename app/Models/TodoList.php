@@ -23,6 +23,7 @@ class TodoList extends Model
         'note_entries',
         'is_active',
         'finished_at',
+        'type',
     ];
 
     protected function casts(): array
@@ -32,6 +33,23 @@ class TodoList extends Model
             'is_active' => 'boolean',
             'finished_at' => 'datetime',
         ];
+    }
+
+    public const TYPES = ['standard' => 'Project', 'essay' => 'Essay'];
+
+    /** Tasks every new essay starts with. The draft itself lives elsewhere. */
+    public const ESSAY_STEPS = [
+        'Pick an angle',
+        'Gather sources',
+        'Outline',
+        'Write first draft',
+        'Revise',
+        'Proofread and submit',
+    ];
+
+    public function isEssay(): bool
+    {
+        return $this->type === 'essay';
     }
 
     public const PLANNING = [

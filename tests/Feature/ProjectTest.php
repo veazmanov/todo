@@ -179,3 +179,24 @@ test('the merge migration keeps every existing task and note', function () {
         ->and($tasks[$finished]->isComplete())->toBeTrue()
         ->and($tasks[$loose]->project_id)->toBeNull();
 });
+
+test('an essay starts with writing steps and keeps notes', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->post(route('lists.store'), ['name' => 'On walking', 'type' => 'essay']);
+    $essay = $user->todoLists()->projects()->sole();
+    $this->get($essay->pageUrl())->assertOk()
+        ->assertSeeInOrder(['Essay', 'On walking', 'Next step', 'Pick an angle', 'Gather sources', 'Proofread and submit', 'Add note']);
+    $this->patchJson(route('lists.update', $essay), ['note_entries' => [['title' => 'Solnit', 'body' => 'Wanderlust']]])->assertOk();
+    $this->get($essay->pageUrl())->assertSeeInOrder(['Solnit', 'Wanderlust']);
+    $this->get('/today')->assertSeeInOrder(['On walking', 'Essay · 6 open', 'Pick an angle']);
+});
+
+test('ordinary projects start empty, can become essays and reject unknown types', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->post(route('lists.store'), ['name' => 'Garden', 'type' => 'standard']);
+    $project = $user->todoLists()->projects()->sole();
+    $this->patchJson(route('lists.update', $project), ['type' => 'essay'])->assertOk();
+    expect($project->refresh()->isEssay())->toBeTrue()->and($project->tasks()->count())->toBe(0);
+    $this->patchJson(route('lists.update', $project), ['type' => 'novel'])->assertJsonValidationErrors('type');
+    $this->postJson(route('lists.store'), ['name' => 'Other', 'type' => 'novel'])->assertJsonValidationErrors('type');
+});

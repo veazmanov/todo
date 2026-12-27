@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class TodoListController extends Controller
@@ -85,14 +86,21 @@ class TodoListController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'type' => ['sometimes', Rule::in(array_keys(TodoList::TYPES))],
         ]);
 
         $nextPosition = ($request->user()->todoLists()->max('position') ?? -1) + 1;
 
-        $list = $request->user()->todoLists()->create([
-            'name' => $validated['name'],
-            'position' => $nextPosition,
-        ]);
+        $list = DB::transaction(function () use ($request, $validated, $nextPosition) {
+            $list = $request->user()->todoLists()->create([...$validated, 'position' => $nextPosition]);
+            if ($list->isEssay()) {
+                foreach (TodoList::ESSAY_STEPS as $position => $title) {
+                    $list->tasks()->create(compact('title', 'position'));
+                }
+            }
+
+            return $list;
+        });
 
         return redirect()->route('lists.show', $list);
     }
@@ -106,6 +114,7 @@ class TodoListController extends Controller
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'goal' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['boolean'],
+            'type' => ['sometimes', Rule::in(array_keys(TodoList::TYPES))],
             ...$this->noteAndLinkRules(),
         ]));
 

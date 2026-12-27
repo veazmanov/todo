@@ -20,7 +20,7 @@
         <button type="button" class="td-btn td-btn-ghost self-start" x-show="editing && !project"
             @click="converting = !converting; if (converting) $nextTick(() => $refs.goal.focus())"
             x-text="converting ? 'Keep as task' : 'Convert to project'"></button>
-        <label x-show="project || converting" class="text-sm font-semibold">Goal
+        <label x-show="converting || (project && (type !== 'essay' || goal))" class="text-sm font-semibold">Goal
             <textarea name="goal" x-ref="goal" x-model="goal" rows="3" maxlength="2000"
                 :disabled="!project && !converting" placeholder="What should be true when this project is finished?"
                 class="td-input mt-2 resize-y font-normal"></textarea>
@@ -43,7 +43,7 @@
                 </template>
             </div>
         </section>
-        <label class="text-sm">URL
+        <label class="text-sm" x-show="!project || type !== 'essay' || link">URL
             <input type="url" name="url" x-model="link" maxlength="2048" placeholder="https://…" class="td-input mt-2">
         </label>
         <section>
@@ -103,6 +103,13 @@
                 </select>
             </label>
         </div>
+        <label class="text-sm" x-show="project">Type
+            <select x-model="type" class="td-input mt-2">
+                @foreach (\App\Models\TodoList::TYPES as $type => $label)
+                    <option value="{{ $type }}">{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
         <label class="flex items-center gap-2 text-sm" x-show="project">
             <input type="checkbox" x-model="active"> Show on Today
         </label>

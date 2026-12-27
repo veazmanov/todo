@@ -3,7 +3,7 @@
         <div class="flex items-start gap-3 justify-between mb-5">
             <div class="min-w-0">
                 <p class="text-sm text-stone-500">
-                    {{ $list->finished_at ? 'Finished project' : ($list->is_active ? 'Project' : 'Paused project') }}
+                    {{ $list->finished_at ? 'Finished ' : ($list->is_active ? '' : 'Paused ') }}{{ \App\Models\TodoList::TYPES[$list->type] }}
                 </p>
                 <h1 class="text-2xl font-semibold break-words">{{ $list->name }}</h1>
                 @if ($list->goal)
@@ -11,11 +11,7 @@
                 @endif
                 @include('lists.url', ['task' => $list])
             </div>
-            <button type="button" class="td-btn td-btn-ghost shrink-0" aria-label="Edit {{ $list->name }}"
-                data-project="1" data-active="{{ (int) $list->is_active }}" data-goal="{{ $list->goal }}"
-                data-url="{{ route('lists.update', $list) }}" data-title="{{ $list->name }}"
-                data-notes="{{ json_encode($list->note_entries ?? []) }}" data-link="{{ $list->url }}"
-                @click="editTask($el.dataset)">Edit</button>
+            @include('lists.edit-project', ['label' => 'Edit'])
         </div>
         @if (session('moved_to'))
             <p role="status" class="mb-3 text-sm text-stone-600">Moved to {{ session('moved_to') }}.</p>
@@ -61,6 +57,15 @@
             </section>
         @endforeach
 
+        @if ($list->isEssay())
+            <div class="flex items-center justify-between gap-3 mt-8 mb-3">
+                <h2 class="text-sm font-semibold">Notes</h2>
+                @include('lists.edit-project', ['label' => 'Add note', 'addsNote' => true])
+            </div>
+            @if (! $list->note_entries)
+                <p class="mb-4 text-sm text-stone-600">Keep quotes, sources and ideas here.</p>
+            @endif
+        @endif
         @foreach ($list->note_entries ?? [] as $note)
             <details class="mb-4 border-b border-stone-200 pb-3 text-sm">
                 <summary class="cursor-pointer font-semibold break-words">{{ $note['title'] }}</summary>

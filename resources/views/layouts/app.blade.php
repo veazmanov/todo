@@ -111,15 +111,22 @@
                 style="border-color: var(--line);" x-data="{ open: false, name: '' }">
                 @csrf
                 <template x-if="!open">
-                    <button type="button" @click="open = true; $nextTick(() => $refs.name.focus())"
+                    <button type="button" @click="open = true"
                         class="td-sidebar-link w-full text-left">
                         + {{ __('New project') }}
                     </button>
                 </template>
                 <template x-if="open">
-                    <input x-ref="name" type="text" name="name" x-model="name" required maxlength="255"
-                        placeholder="{{ __('Project name') }}" class="td-input"
-                        @keydown.escape="open = false" @blur="if (!name) open = false">
+                    <div class="grid gap-2" @keydown.escape="open = false">
+                        <input x-init="$nextTick(() => $el.focus())" type="text" name="name" x-model="name" required maxlength="255"
+                            placeholder="{{ __('Project name') }}" aria-label="{{ __('Project name') }}" class="td-input">
+                        <div class="flex gap-2">
+                            @foreach (\App\Models\TodoList::TYPES as $type => $label)
+                                <button name="type" value="{{ $type }}" class="td-btn td-btn-ghost flex-1">{{ $label }}</button>
+                            @endforeach
+                            <button type="button" class="td-btn td-btn-ghost" aria-label="Cancel" @click="open = false; name = ''">×</button>
+                        </div>
+                    </div>
                 </template>
             </form>
             <div class="mt-4">

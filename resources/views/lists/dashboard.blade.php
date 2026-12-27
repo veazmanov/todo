@@ -8,7 +8,7 @@
                     <h3 class="font-semibold min-w-0 truncate">
                         <a class="hover:underline" href="{{ $project->pageUrl() }}">{{ $project->name }}</a>
                     </h3>
-                    <span class="text-xs shrink-0 text-stone-500">{{ $project->openProjectTasks->count() }} open</span>
+                    <span class="text-xs shrink-0 text-stone-500">{{ $project->isEssay() ? 'Essay · ' : '' }}{{ $project->openProjectTasks->count() }} open</span>
                 </div>
                 <p class="mt-3 mb-1 text-xs text-stone-500">Next step</p>
                 @if ($next)
