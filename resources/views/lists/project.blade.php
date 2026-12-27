@@ -35,12 +35,15 @@
             @endif
         </section>
 
+        <div x-data="similarTasks('{{ route('tasks.similar') }}')">
         <form method="POST" action="{{ route('tasks.store', $list) }}" class="mb-6 flex items-center gap-2">
             @csrf
-            <input type="text" name="title" required maxlength="255" value="{{ old('title') }}" @if (session('task_added')) autofocus @endif
+            <input type="text" name="title" required @input="check($event.target.value)" maxlength="255" value="{{ old('title') }}" @if (session('task_added')) autofocus @endif
                 placeholder="Add a task…" aria-label="Add a task" class="td-input-plain text-base min-w-0" style="border-bottom: 1px solid var(--line);">
             <button class="td-btn td-btn-solid" type="submit">Add</button>
         </form>
+        @include('lists.similar', ['class' => '-mt-4 mb-4'])
+        </div>
         @error('title')
             <p class="td-error -mt-4 mb-4">{{ $message }}</p>
         @enderror

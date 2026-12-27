@@ -201,6 +201,33 @@ Alpine.data('taskEditor', () => ({
     },
 }));
 
+// Point out open tasks that resemble the one being typed.
+Alpine.data('similarTasks', url => {
+    let timer;
+    let latest = '';
+    return {
+        matches: [],
+        check(value) {
+            clearTimeout(timer);
+            latest = value.trim();
+            if (latest.length < 3) {
+                this.matches = [];
+                return;
+            }
+            const title = latest;
+            timer = setTimeout(async () => {
+                try {
+                    const response = await fetch(`${url}?${new URLSearchParams({ title })}`, { headers: { Accept: 'application/json' } });
+                    const matches = response.ok ? await response.json() : [];
+                    if (title === latest) this.matches = matches;
+                } catch {
+                    this.matches = [];
+                }
+            }, 300);
+        },
+    };
+});
+
 Alpine.start();
 
 document.querySelectorAll('[data-order]').forEach(container => {

@@ -14,6 +14,9 @@
             <input x-ref="title" x-model="title" name="title" required maxlength="255" autofocus
                 placeholder="What’s on your mind?" class="td-input mt-2">
         </label>
+        <div class="-mt-3" x-data="similarTasks('{{ route('tasks.similar') }}')" x-effect="check(editing ? '' : title)" x-show="matches.length">
+            @include('lists.similar')
+        </div>
         <button type="button" class="td-btn td-btn-ghost self-start" x-show="editing && !project"
             @click="converting = !converting; if (converting) $nextTick(() => $refs.goal.focus())"
             x-text="converting ? 'Keep as task' : 'Convert to project'"></button>

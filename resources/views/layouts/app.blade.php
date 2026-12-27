@@ -77,18 +77,6 @@
                         <span class="text-xs">{{ $plan->open_tasks_count ?: '' }}</span>
                     </a>
                 @endforeach
-                <a href="{{ route('lists.overview') }}"
-                    @click="sidebarOpen = false"
-                    class="td-sidebar-link mb-3 {{ request()->routeIs('lists.overview') ? 'is-active' : '' }}">
-                    <span>{{ __('All projects') }}</span>
-                </a>
-
-                <a class="td-sidebar-link {{ request()->routeIs('blocked') ? 'is-active' : '' }}" href="{{ route('blocked') }}">Blocked</a>
-                <a class="td-sidebar-link {{ request()->routeIs('scheduled') ? 'is-active' : '' }}" href="{{ route('scheduled') }}">Scheduled</a>
-                @foreach (['today' => 'Done today', 'this-week' => 'Done this week'] as $period => $label)
-                    <a class="td-sidebar-link {{ request()->routeIs('done') && request()->route('period') === $period ? 'is-active' : '' }}" href="{{ route('done', $period) }}">{{ $label }}</a>
-                @endforeach
-                <a class="td-sidebar-link {{ request()->routeIs('review') ? 'is-active' : '' }}" href="{{ route('review') }}">Weekly review</a>
                 <h2 class="px-3 pt-4 text-xs font-semibold text-stone-500">Projects</h2>
                 <div class="pt-1" data-order="{{ route('lists.order') }}">
                     @foreach ($lists as $sidebarList)
@@ -105,6 +93,18 @@
                         </div>
                     @endforeach
                 </div>
+                <h2 class="px-3 pt-4 text-xs font-semibold text-stone-500">Views</h2>
+                <a href="{{ route('lists.overview') }}"
+                    @click="sidebarOpen = false"
+                    class="td-sidebar-link {{ request()->routeIs('lists.overview') ? 'is-active' : '' }}">
+                    <span>{{ __('All projects') }}</span>
+                </a>
+                <a class="td-sidebar-link {{ request()->routeIs('blocked') ? 'is-active' : '' }}" href="{{ route('blocked') }}">Blocked</a>
+                <a class="td-sidebar-link {{ request()->routeIs('scheduled') ? 'is-active' : '' }}" href="{{ route('scheduled') }}">Scheduled</a>
+                @foreach (['today' => 'Done today', 'this-week' => 'Done this week'] as $period => $label)
+                    <a class="td-sidebar-link {{ request()->routeIs('done') && request()->route('period') === $period ? 'is-active' : '' }}" href="{{ route('done', $period) }}">{{ $label }}</a>
+                @endforeach
+                <a class="td-sidebar-link {{ request()->routeIs('review') ? 'is-active' : '' }}" href="{{ route('review') }}">Weekly review</a>
             </nav>
 
             <form method="POST" action="{{ route('lists.store') }}" class="mt-4 pt-4 border-t"

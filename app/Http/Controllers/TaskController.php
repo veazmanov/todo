@@ -25,6 +25,30 @@ class TaskController extends Controller
         ]);
     }
 
+    /** Open tasks sharing at least half the words of a title being typed. */
+    public function similar(Request $request): JsonResponse
+    {
+        $title = $request->validate(['title' => ['required', 'string', 'max:255']])['title'];
+        $words = str($title)->lower()->matchAll('/[\p{L}\p{N}]{3,}/u')
+            ->diff(['the', 'and', 'for', 'with', 'from'])->unique()->take(12)->values();
+        if ($words->isEmpty()) {
+            return response()->json([]);
+        }
+
+        $score = fn (Task $task) => $words->filter(fn (string $word) => str_contains(mb_strtolower($task->title), $word))->count();
+        $matches = $request->user()->tasks()->with(['list', 'project'])->whereNull('completed_at')
+            ->where(fn ($query) => $words->each(fn (string $word) => $query->orWhere('tasks.title', 'like', "%{$word}%")))
+            ->latest('tasks.updated_at')->limit(100)->get()
+            ->filter(fn (Task $task) => $score($task) * 2 >= $words->count())
+            ->sortByDesc($score)->take(3)->values();
+
+        return response()->json($matches->map(fn (Task $task) => [
+            'title' => $task->title,
+            'url' => $task->taskUrl(),
+            'place' => collect([$task->project?->name, $task->list->name])->filter()->unique()->join(' · '),
+        ]));
+    }
+
     public function store(Request $request, TodoList $list, ?Task $project = null): RedirectResponse|JsonResponse
     {
         $this->authorizeList($request, $list);
@@ -53,7 +77,10 @@ class TaskController extends Controller
             return response()->json(['saved' => true], 201);
         }
 
-        return redirect($list->pageUrl())->with('task_added', $task->maybe_on ? 'maybe' : 'default');
+        return redirect($list->pageUrl())->with([
+            'task_added' => $task->maybe_on ? 'maybe' : 'default',
+            'task_project' => $task->project_id,
+        ]);
     }
 
     public function update(Request $request, Task $task): RedirectResponse|JsonResponse
