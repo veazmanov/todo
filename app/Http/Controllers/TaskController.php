@@ -16,6 +16,7 @@ class TaskController extends Controller
     public function project(Request $request, Task $project): View
     {
         $this->authorizeTask($request, $project);
+        TodoList::markUsed($project->project_id);
 
         return view('lists.show', [
             'list' => $project->list,

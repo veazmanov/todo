@@ -52,6 +52,19 @@ class Task extends Model
                 $task->project_id = $task->todo_list_id;
             }
         });
+
+        // Only the user's own work counts, not scheduled jobs or reordering.
+        static::saved(function (Task $task) {
+            $worked = $task->wasRecentlyCreated || array_diff(array_keys($task->getChanges()), ['position', 'updated_at']);
+            if ($worked && auth()->hasUser()) {
+                TodoList::markUsed($task->project_id);
+            }
+        });
+        static::deleted(function (Task $task) {
+            if (auth()->hasUser()) {
+                TodoList::markUsed($task->project_id);
+            }
+        });
     }
 
     public const TIMEZONE = 'Europe/Amsterdam';

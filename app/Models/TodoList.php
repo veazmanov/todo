@@ -32,6 +32,7 @@ class TodoList extends Model
             'note_entries' => 'array',
             'is_active' => 'boolean',
             'finished_at' => 'datetime',
+            'last_used_at' => 'datetime',
         ];
     }
 
@@ -46,6 +47,14 @@ class TodoList extends Model
         'Revise',
         'Proofread and submit',
     ];
+
+    /** Remember that the user opened or worked in this project. */
+    public static function markUsed(?int $projectId): void
+    {
+        if ($projectId) {
+            self::whereKey($projectId)->toBase()->update(['last_used_at' => now()]);
+        }
+    }
 
     public function isEssay(): bool
     {

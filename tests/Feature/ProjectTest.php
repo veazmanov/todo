@@ -200,3 +200,45 @@ test('ordinary projects start empty, can become essays and reject unknown types'
     $this->patchJson(route('lists.update', $project), ['type' => 'novel'])->assertJsonValidationErrors('type');
     $this->postJson(route('lists.store'), ['name' => 'Other', 'type' => 'novel'])->assertJsonValidationErrors('type');
 });
+
+test('Today lists the most recently opened or worked in project first', function () {
+    $this->freezeTime();
+    $user = User::factory()->create();
+    foreach (['Attic', 'Garden', 'Website'] as $position => $name) {
+        $projects[$name] = $user->todoLists()->create(compact('name', 'position'));
+        $tasks[$name] = $user->planningList('today')->tasks()
+            ->create(['title' => "Plan $name", 'project_id' => $projects[$name]->id, 'position' => $position]);
+    }
+    $order = fn () => $this->get('/today')->assertOk()->viewData('dashboard')->pluck('name')->all();
+    $this->actingAs($user);
+    expect($order())->toBe(['Attic', 'Garden', 'Website']);
+
+    $this->travel(1)->minute();
+    $this->get($projects['Garden']->pageUrl())->assertOk();
+    expect($order())->toBe(['Garden', 'Attic', 'Website']);
+
+    $this->travel(1)->minute();
+    $this->patch(route('tasks.toggle', $tasks['Website']));
+    expect($order())->toBe(['Website', 'Garden', 'Attic']);
+
+    $this->travel(1)->minute();
+    $this->get(route('tasks.show', $tasks['Attic']))->assertOk();
+    expect($order())->toBe(['Attic', 'Website', 'Garden']);
+
+    $this->travel(1)->minute();
+    $this->patchJson(route('tasks.order', $user->planningList('today')), ['ids' => [$tasks['Garden']->id, $tasks['Attic']->id]])->assertNoContent();
+    expect($order())->toBe(['Attic', 'Website', 'Garden']);
+
+    $this->delete(route('tasks.destroy', $tasks['Garden']));
+    expect($order())->toBe(['Garden', 'Attic', 'Website']);
+});
+
+test('the midnight cleanup does not count as working in a project', function () {
+    $user = User::factory()->create();
+    $project = $user->todoLists()->create(['name' => 'Garden']);
+    $task = $user->planningList('today')->tasks()->create(['title' => 'Prune', 'project_id' => $project->id]);
+    $task->forceFill(['maybe_on' => Task::today()])->save();
+    $this->travel(1)->day();
+    $this->artisan('tasks:return-maybes')->assertSuccessful();
+    expect($task->refresh()->todo_list_id)->toBe($project->id)->and($project->fresh()->last_used_at)->toBeNull();
+});
