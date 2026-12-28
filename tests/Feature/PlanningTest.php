@@ -136,3 +136,21 @@ test('another user cannot defer a task', function () {
     $this->actingAs(User::factory()->create())->patch(route('tasks.defer', $task))->assertNotFound();
     expect($task->fresh()->remind_on)->toBeNull();
 });
+
+test('tasks added or moved to This Week go to the top while other lists append', function () {
+    $user = User::factory()->create();
+    $week = $user->planningList('this-week');
+    $this->actingAs($user);
+    foreach (['First', 'Second'] as $title) {
+        $this->post(route('tasks.store', $week), compact('title'))->assertRedirect('/this-week');
+        $this->post(route('tasks.store', $user->inbox()), compact('title'));
+    }
+    $untouched = $week->tasks()->whereTitle('First')->sole();
+    $this->travel(1)->day();
+    $moved = $user->planningList('someday')->tasks()->create(['title' => 'Moved']);
+    $this->patch(route('tasks.plan', $moved), ['destination' => 'this-week'])->assertRedirect('/someday');
+
+    expect($week->openTasks()->pluck('title')->all())->toBe(['Moved', 'Second', 'First'])
+        ->and($user->inbox()->openTasks()->pluck('title')->all())->toBe(['First', 'Second'])
+        ->and($untouched->fresh()->updated_at->equalTo($untouched->updated_at))->toBeTrue();
+});

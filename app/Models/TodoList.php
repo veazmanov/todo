@@ -90,6 +90,19 @@ class TodoList extends Model
         return $this->hasMany(Task::class)->orderBy('position');
     }
 
+    /** Position for a task entering this list: top of This Week, end of any other. */
+    public function positionForNewTask(): int
+    {
+        $tasks = Task::withTrashed()->where('todo_list_id', $this->id)->whereNull('parent_id');
+        if ($this->system_key !== 'this-week') {
+            return ($tasks->max('position') ?? -1) + 1;
+        }
+        // Via the base query, so making room does not count as editing the tasks.
+        $tasks->toBase()->increment('position');
+
+        return 0;
+    }
+
     public function openTasks(): HasMany
     {
         return $this->tasks()->whereNull('parent_id')->visible()->whereNull('completed_at');

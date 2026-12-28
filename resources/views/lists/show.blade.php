@@ -13,9 +13,6 @@
         @endif
 
         @if (!isset($project) && $list->system_key === 'today')
-            @if ($dashboard->isNotEmpty())
-                @include('lists.dashboard')
-            @endif
             <section>
                 <h2 class="text-lg font-semibold mb-2">For sure</h2>
                 @include('lists.open-tasks', ['openTasks' => $openTasks->whereNull('maybe_on'), 'maybe' => false])
@@ -30,5 +27,8 @@
         @endif
 
         @include('lists.completed-tasks')
+        @if (! isset($project) && $dashboard->isNotEmpty())
+            @include('lists.dashboard')
+        @endif
     </div>
 </x-app-layout>

@@ -27,3 +27,11 @@ Artisan::command('tasks:return-maybes', function () {
 });
 
 Schedule::command('tasks:return-maybes')->everyMinute()->withoutOverlapping(10);
+
+// Dismissed tasks stay recoverable for 30 days.
+Artisan::command('tasks:purge-dismissed', function () {
+    Task::onlyTrashed()->where('deleted_at', '<', now()->subDays(30))->forceDelete();
+})->purpose('Permanently delete tasks dismissed over 30 days ago');
+
+Schedule::command('backup:database')->dailyAt('03:15')->timezone(Task::TIMEZONE)->withoutOverlapping(60);
+Schedule::command('tasks:purge-dismissed')->dailyAt('03:45')->timezone(Task::TIMEZONE)->withoutOverlapping(60);

@@ -40,6 +40,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
 
     Route::post('/lists/{list}/tasks', [TaskController::class, 'store'])->name('tasks.store');
     Route::patch('/tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
+    Route::post('/undo', [TaskController::class, 'undo'])->name('undo');
     Route::patch('/tasks/{task}/toggle', [TaskController::class, 'toggle'])->name('tasks.toggle');
     Route::patch('/tasks/{task}/next-step', [TaskController::class, 'nextStep'])->name('tasks.next-step');
     Route::patch('/tasks/{task}/project', [TaskController::class, 'assignProject'])->name('tasks.project');

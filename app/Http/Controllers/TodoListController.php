@@ -143,7 +143,7 @@ class TodoListController extends Controller
 
         DB::transaction(function () use ($list) {
             // Includes tasks currently planned in Today, This Week or Someday.
-            Task::where('project_id', $list->id)->delete();
+            Task::withTrashed()->where('project_id', $list->id)->forceDelete();
             $list->delete();
         });
 

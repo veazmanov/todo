@@ -24,6 +24,7 @@ test('a scheduled task disappears until Amsterdam midnight and stays due until c
     $this->travel(2)->days();
     $this->get('/lists/'.$user->inbox()->id)->assertSee('Send tutorial times');
     $this->patch(route('tasks.toggle', $task))->assertRedirect();
+    $this->get('/lists/'.$user->inbox()->id)->assertSee('Completed “Send tutorial times”');
     $this->get('/lists/'.$user->inbox()->id)->assertDontSee('Send tutorial times');
 });
 

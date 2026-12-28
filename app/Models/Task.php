@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 
 class Task extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'todo_list_id',
@@ -130,7 +131,7 @@ class Task extends Model
                 $this->maybe_on = null;
                 $this->parent_id = null;
                 $this->list()->associate($destination);
-                $this->position = ($destination->tasks()->whereNull('parent_id')->max('position') ?? -1) + 1;
+                $this->position = $destination->positionForNewTask();
             }
 
             if ($this->exists && $this->isDirty(['todo_list_id', 'project_id'])) {
@@ -144,6 +145,38 @@ class Task extends Model
                 }
             }
             $this->save();
+        });
+    }
+
+    /** Dismiss this task and everything under it, so it can still be restored. */
+    public function dismiss(): void
+    {
+        DB::transaction(function () {
+            $this->delete();
+            $parents = [$this->id];
+            while ($parents) {
+                $children = self::whereIn('parent_id', $parents);
+                $parents = (clone $children)->pluck('id')->all();
+                $children->update(['deleted_at' => $this->deleted_at]);
+            }
+        });
+    }
+
+    /** Bring back this task with the subtasks that were dismissed along with it. */
+    public function undismiss(): void
+    {
+        DB::transaction(function () {
+            $dismissedAt = $this->deleted_at;
+            if ($this->is_next_step && self::where('project_id', $this->project_id)->where('is_next_step', true)->exists()) {
+                $this->is_next_step = false;
+            }
+            $this->restore();
+            $parents = [$this->id];
+            while ($parents) {
+                $children = self::onlyTrashed()->whereIn('parent_id', $parents)->where('deleted_at', $dismissedAt);
+                $parents = (clone $children)->pluck('id')->all();
+                self::onlyTrashed()->whereIn('id', $parents)->update(['deleted_at' => null]);
+            }
         });
     }
 
@@ -169,7 +202,7 @@ class Task extends Model
             foreach ($this->subtasks()->get() as $subtask) {
                 $subtask->moveTo($project);
             }
-            $this->delete();
+            $this->forceDelete();
 
             return $project;
         });

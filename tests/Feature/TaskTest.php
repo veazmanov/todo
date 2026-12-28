@@ -57,7 +57,7 @@ test('a user can delete a task', function () {
     $response = $this->actingAs($user)->delete("/tasks/{$task->id}");
 
     $response->assertRedirect(route('lists.show', $list));
-    $this->assertDatabaseMissing('tasks', ['id' => $task->id]);
+    $this->assertSoftDeleted($task);
 });
 
 test('a user cannot toggle, edit, or delete a task on someone elses list', function () {

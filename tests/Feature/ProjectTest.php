@@ -35,7 +35,7 @@ test('Today shows active projects with their next step', function () {
     }
     $other = User::factory()->create()->todoLists()->create(['name' => 'Private']);
     $this->actingAs($user)->get('/today')->assertOk()
-        ->assertSeeInOrder(['>Projects</h2>', 'Garden', 'Next step', 'Sweep Garden', '>For sure</h2>'], false)
+        ->assertSeeInOrder(['>For sure</h2>', '>Maybe</h2>', 'id="projects-heading"', 'Garden', 'Next step', 'Sweep Garden'], false)
         ->assertDontSee('Sweep Attic')->assertDontSee('Sweep Porch')->assertDontSee($other->name);
     $this->patch(route('tasks.toggle', $projects['Garden']->tasks()->sole()), ['return_to' => 'today'])->assertRedirect('/today');
     $this->get('/today')->assertSee('Add a next step');
@@ -241,4 +241,14 @@ test('the midnight cleanup does not count as working in a project', function () 
     $this->travel(1)->day();
     $this->artisan('tasks:return-maybes')->assertSuccessful();
     expect($task->refresh()->todo_list_id)->toBe($project->id)->and($project->fresh()->last_used_at)->toBeNull();
+});
+
+test('Today tucks projects beyond the four most recent behind a button', function () {
+    $user = User::factory()->create();
+    foreach (range(1, 4) as $number) {
+        $user->todoLists()->create(['name' => "Project $number", 'position' => $number]);
+    }
+    $this->actingAs($user)->get('/today')->assertDontSee('Show all 4 projects');
+    $user->todoLists()->create(['name' => 'Project 5', 'position' => 5]);
+    $this->get('/today')->assertSee('Show all 5 projects')->assertSeeInOrder(['Project 4', 'x-show="all" x-cloak', 'Project 5'], false);
 });

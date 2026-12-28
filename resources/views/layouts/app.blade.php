@@ -148,6 +148,7 @@
             {{ $slot }}
         </main>
     </div>
+    @include('layouts.undo')
     @include('lists.editor')
 </body>
 

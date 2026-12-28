@@ -269,6 +269,8 @@
     }
 }
 
+[x-cloak] { display: none !important; }
+
 .drag-handle {
     cursor: grab;
     touch-action: none;

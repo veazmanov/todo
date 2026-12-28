@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -60,8 +61,9 @@ class TaskController extends Controller
         $taskProject = $project ? $project->project : $this->requestedProject($request);
         // Unplanned project tasks live in the project, not in the Inbox.
         $destination = ! $project && $taskProject && $list->isInbox() ? $taskProject : $list;
-        $siblings = $project ? $project->subtasks() : $destination->tasks()->whereNull('parent_id');
-        $nextPosition = ($siblings->max('position') ?? -1) + 1;
+        $nextPosition = $project
+            ? ($project->subtasks()->max('position') ?? -1) + 1
+            : $destination->positionForNewTask();
 
         $task = $destination->tasks()->make([
             ...$validated, 'position' => $nextPosition, 'parent_id' => $project?->id, 'project_id' => $taskProject?->id,
@@ -213,6 +215,7 @@ class TaskController extends Controller
     {
         $this->authorizeTask($request, $task);
 
+        $before = $task->only(['maybe_on', 'is_next_step', 'blocked', 'blocked_reason', 'follow_up_on', 'completed_at']);
         if ($task->maybe_on && $task->maybe_on < Task::today()) {
             $task->maybe_on = null;
         }
@@ -223,6 +226,9 @@ class TaskController extends Controller
             'follow_up_on' => null,
             'completed_at' => $task->isComplete() ? null : now(),
         ]);
+        if ($task->isComplete()) {
+            $this->offerUndo($request, $task, 'Completed', $before);
+        }
 
         return redirect($this->returnUrl($request, $task));
     }
@@ -234,9 +240,46 @@ class TaskController extends Controller
         if ($task->subtasks()->exists()) {
             $request->validate(['confirm_project' => ['accepted']]);
         }
-        $task->delete();
+        $task->dismiss();
+        $this->offerUndo($request, $task, 'Dismissed');
 
         return redirect($this->returnUrl($request, $task));
+    }
+
+    /** Reverse the last complete or dismiss of this session. */
+    public function undo(Request $request): RedirectResponse
+    {
+        $undo = $request->session()->get('undo');
+        abort_unless($undo && hash_equals($undo['id'], (string) $request->input('undo')), 409, 'This can no longer be undone.');
+        $request->session()->forget('undo');
+
+        $task = Task::withTrashed()->findOrFail($undo['task_id']);
+        $this->authorizeTask($request, $task);
+        if ($task->trashed()) {
+            // A subtask cannot come back into a parent that is gone.
+            abort_if($task->parent_id && ! $task->parent, 409, 'This can no longer be undone.');
+            $task->undismiss();
+        } elseif ($undo['before']) {
+            $before = $undo['before'];
+            if ($before['is_next_step'] && Task::where('project_id', $task->project_id)->where('is_next_step', true)->exists()) {
+                $before['is_next_step'] = false;
+            }
+            $task->forceFill($before)->save();
+        }
+
+        return redirect($undo['return_to']);
+    }
+
+    /** @param array<string, mixed>|null $before */
+    private function offerUndo(Request $request, Task $task, string $action, ?array $before = null): void
+    {
+        $request->session()->put('undo', [
+            'id' => (string) Str::uuid(),
+            'task_id' => $task->id,
+            'before' => $before,
+            'return_to' => $this->returnUrl($request, $task),
+        ]);
+        $request->session()->flash('undo_message', "{$action} “{$task->title}”");
     }
 
     private function fields(Request $request, bool $updating = false): array
