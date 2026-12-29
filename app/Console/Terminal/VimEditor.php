@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Console\Terminal;
+
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+class VimEditor
+{
+    public static function edit(string $original, callable $save): string
+    {
+        $file = tempnam(sys_get_temp_dir(), 'todo-');
+        if (! $file || file_put_contents($file, $original) === false) {
+            throw new RuntimeException('Cannot prepare note.');
+        }
+        try {
+            echo "\033[?25h";
+            $vim = proc_open(['vim', '-N', '-u', 'NONE', '-i', 'NONE', '-n', '--', $file], [STDIN, STDOUT, STDERR], $pipes);
+            if (! $vim || proc_close($vim) !== 0) {
+                return 'Edit cancelled.';
+            }
+            $body = file_get_contents($file);
+            if ($body !== false && $body !== $original) {
+                try {
+                    $save(preg_replace('/\n$/', '', $body));
+                } catch (RuntimeException|ValidationException $error) {
+                    $reason = match (true) {
+                        $error instanceof TaskChangedException => 'Task changed',
+                        $error instanceof TaskUnavailableException => 'Task or note unavailable',
+                        $error instanceof ValidationException => 'Invalid note',
+                        default => 'Save failed',
+                    };
+                    $message = "Draft: $file · $reason";
+                    $file = null;
+
+                    return $message;
+                }
+
+                return 'Saved.';
+            }
+
+            return '';
+        } finally {
+            if ($file !== null) {
+                unlink($file);
+            }
+        }
+    }
+}

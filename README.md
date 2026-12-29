@@ -134,3 +134,31 @@ not affect planning lists, reminders or completion counts.
 - `T` creates a task in the linked project or Inbox. `P` creates a new
   standard project. Confirm with `y` to copy the notes and archive the idea.
   Tasks also inherit the tags. The archived idea remains available for reference.
+
+### Commonplace book
+
+Run `cpb` (the `bin/cpb` launcher) for a separate reader that opens on a
+random entry. It uses the same SSH account mapping and SQLite database as
+`todo`, with its own user-scoped `commonplace_entries` table. Run the
+migration before launching. The server command is `php artisan cpb`.
+
+Press `a` and type a thought, then press Enter. No title is required.
+Use `Q` for a quotation or `E` for an excerpt, with optional author and
+source/page. At the text prompt, enter a single period to compose in Vim.
+
+Browse with `j/k`, page through long entries with Space or `b`, and press
+`r` for a random entry. Use `/` to search or submit an empty query to
+clear the filter. Edit with `e`, update attribution with `s`, add commentary
+with `n` or replace tags with `g`. Press `q` to quit.
+
+```sh
+cpb add "A thought worth keeping"
+cpb quote
+cpb excerpt
+cpb search attention
+cpb random
+cpb today
+```
+
+The launcher also accepts piped text with `cpb add`. Use the interactive
+prompt for text you prefer to keep out of shell history. Dates use Europe/Amsterdam.

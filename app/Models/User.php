@@ -31,6 +31,18 @@ class User extends Authenticatable
         ];
     }
 
+    public static function forTerminal(): ?self
+    {
+        $login = posix_getpwuid(posix_geteuid())['name'] ?? null;
+
+        return $login && $login === config('todo.login') ? self::find(config('todo.user_id')) : null;
+    }
+
+    public function commonplaceEntries(): HasMany
+    {
+        return $this->hasMany(CommonplaceEntry::class);
+    }
+
     public function ideas(): HasMany
     {
         return $this->hasMany(Idea::class);

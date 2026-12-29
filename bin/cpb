@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+
+app=/var/www/todo.vjbe.net
+run_book() {
+    if [ -f "$app/bin/cpb" ] && [ -f "$app/artisan" ]; then
+        cd "$app"
+        exec env LOG_CHANNEL=stderr php artisan cpb "$2"
+    fi
+    exec ssh "$1" -o ServerAliveInterval=15 -o ServerAliveCountMax=3 hetzner \
+        "cd $app && exec env LOG_CHANNEL=stderr php artisan cpb $2"
+}
+
+# Only fixed command names cross the shell boundary. Pass private text over stdin.
+case ${1:-open} in
+    add|search)
+        command=$1
+        shift
+        if [ "$#" -gt 0 ]; then
+            printf '%s' "$*" | run_book -T "$command"
+        elif [ "$command" = add ] && [ ! -t 0 ]; then
+            run_book -T add
+        else
+            echo "Usage: cpb $command 'text'" >&2
+            exit 2
+        fi ;;
+    open|quote|excerpt) run_book -t "${1:-open}" ;;
+    random|today) run_book -T "$1" ;;
+    *) echo 'Usage: cpb [add TEXT | quote | excerpt | search TEXT | random | today]' >&2; exit 2 ;;
+esac

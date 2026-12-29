@@ -31,8 +31,7 @@ class Todo extends Command
 
     public function handle(): int
     {
-        $login = posix_getpwuid(posix_geteuid())['name'];
-        if (! $login || $login !== config('todo.login') || ! ($user = User::find(config('todo.user_id')))) {
+        if (! ($user = User::forTerminal())) {
             $this->error('Set TODO_SSH_LOGIN and TODO_USER_ID for this login.');
 
             return self::FAILURE;
