@@ -6,9 +6,23 @@ use App\Enums\PlanningDestination;
 
 final class KeyBindings
 {
-    public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek];
+    public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek, 'd' => 'ideas'];
 
     public const MOVES = ['m' => PlanningDestination::Maybe, 'W' => PlanningDestination::ThisWeek, 'T' => PlanningDestination::Today, 'I' => PlanningDestination::Inbox];
+
+    public const SEARCH = '/';
+
+    public const TAGS = 'g';
+
+    public const LINK = 'l';
+
+    public const ARCHIVE = 'z';
+
+    public const ARCHIVES = 'Z';
+
+    public const TO_TASK = 'T';
+
+    public const TO_PROJECT = 'P';
 
     public const NEXT = 'j';
 
@@ -27,6 +41,18 @@ final class KeyBindings
     public const REFRESH = 'r';
 
     public const QUIT = 'q';
+
+    public static function ideaActions(bool $archive): array
+    {
+        $browse = self::NEXT.'/'.self::PREVIOUS.' Select  '.self::SEARCH.' Search  '.self::ARCHIVES.($archive ? ' Show active' : ' Show archived');
+        $edit = self::RENAME.' Rename  '.self::NOTES.' Notes  '.self::TAGS.' Tags  '.self::LINK.' Link';
+        $promote = self::TO_TASK.' To task  '.self::TO_PROJECT.' To project';
+
+        return [
+            $browse.($archive ? '' : '  '.self::ADD.' Add').'  '.self::ARCHIVE.($archive ? ' Restore' : ' Archive'),
+            $edit.($archive ? '' : '  '.$promote),
+        ];
+    }
 
     public static function normalize(string|false $key): string
     {
@@ -64,7 +90,7 @@ final class KeyBindings
     {
         $labels = [];
         foreach ($bindings as $key => $target) {
-            $name = $target === 'projects' ? 'Projects' : $target->label($inProject);
+            $name = is_string($target) ? ucfirst($target) : $target->label($inProject);
             $labels[] = "$key $name";
         }
 

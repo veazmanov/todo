@@ -27,7 +27,11 @@ class NoteEditor
             }
         }
 
-        $original = $entries[$index]['body'] ?? '';
+        return $this->editText($entries[$index]['body'] ?? '', fn (string $body) => $this->board->saveNote($task, $index, $body));
+    }
+
+    public function editText(string $original, callable $save): string
+    {
         $file = tempnam(sys_get_temp_dir(), 'todo-');
         if (! $file || file_put_contents($file, $original) === false) {
             throw new RuntimeException('Cannot prepare note.');
@@ -41,7 +45,7 @@ class NoteEditor
             $body = file_get_contents($file);
             if ($body !== false && $body !== $original) {
                 try {
-                    $this->board->saveNote($task, $index, preg_replace('/\n$/', '', $body));
+                    $save(preg_replace('/\n$/', '', $body));
                 } catch (RuntimeException|ValidationException $error) {
                     $reason = match (true) {
                         $error instanceof TaskChangedException => 'Task changed',

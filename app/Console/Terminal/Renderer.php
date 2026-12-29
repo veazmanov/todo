@@ -12,17 +12,12 @@ class Renderer
 
     public function render(?TodoList $list, Collection $rows, int $cursor, string $message): string
     {
-        $this->terminal->initDimensions();
-        $height = max(1, $this->terminal->lines() - 7);
-        $start = max(0, $cursor - $height + 1);
-        $title = $list?->name ?? 'Projects';
-        $position = $rows->isEmpty() ? 0 : $cursor + 1;
-        $lines = [
-            "\033[1;36m".$this->clean(" TODO   /   $title    $position/{$rows->count()}")."\033[0m",
-            $this->clean(KeyBindings::navigation()),
-            '',
-        ];
-        foreach ($rows->slice($start, $height) as $i => $row) {
+        $footer = [KeyBindings::actions(projects: $list === null)];
+        if ($list) {
+            $footer[] = KeyBindings::moves((bool) $rows->get($cursor)?->project_id);
+        }
+
+        return $this->screen($list?->name ?? 'Projects', $rows, $cursor, $message, $footer, $list ? 'No open tasks' : 'No open projects', function ($row) use ($list) {
             if ($row instanceof TodoList) {
                 $label = "$row->name  ($row->open_project_tasks_count)";
             } else {
@@ -31,15 +26,32 @@ class Renderer
                 $label .= $row->subtasks_count ? "  $row->done_count/$row->subtasks_count" : '';
                 $label .= $context ? "   · $context" : '';
             }
+
+            return $label;
+        });
+    }
+
+    public function screen(string $title, Collection $rows, int $cursor, string $message, array $footer, string $empty, callable $labelFor): string
+    {
+        $this->terminal->initDimensions();
+        $height = max(1, $this->terminal->lines() - 7);
+        $start = max(0, $cursor - $height + 1);
+        $position = $rows->isEmpty() ? 0 : $cursor + 1;
+        $lines = [
+            "\033[1;36m".$this->clean(" TODO   /   $title    $position/{$rows->count()}")."\033[0m",
+            $this->clean(KeyBindings::navigation()),
+            '',
+        ];
+        foreach ($rows->slice($start, $height) as $i => $row) {
+            $label = $labelFor($row);
             $lines[] = $i === $cursor ? "\033[7m".$this->clean(' > '.$label.' ')."\033[0m" : $this->clean('   '.$label);
         }
         if ($rows->isEmpty()) {
-            $lines[] = $list ? ' No open tasks' : ' No open projects';
+            $lines[] = ' '.$empty;
         }
         $lines[] = '';
-        $lines[] = $this->clean(KeyBindings::actions(projects: $list === null));
-        if ($list) {
-            $lines[] = $this->clean(KeyBindings::moves((bool) $rows->get($cursor)?->project_id));
+        foreach ($footer as $line) {
+            $lines[] = $this->clean($line);
         }
         $lines[] = $this->clean(' '.$message);
 
@@ -51,9 +63,9 @@ class Renderer
         return mb_strimwidth(preg_replace('/\p{Cc}/u', ' ', $value) ?? '', 0, max(2, $this->terminal->cols() - 1), '…');
     }
 
-    public function ask(string $label): string
+    public function ask(string $label, string $hint = 'blank cancels'): string
     {
-        echo "\033[?25h\r\033[K", $label, ' (blank cancels): ';
+        echo "\033[?25h\r\033[K", $label, " ($hint): ";
 
         return trim((string) fgets(STDIN));
     }

@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Terminal\IdeaBoard;
+use App\Console\Terminal\IdeaScreen;
 use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\NoteEditor;
 use App\Console\Terminal\Renderer;
@@ -52,7 +54,7 @@ class Todo extends Command
         $this->terminal = new Terminal;
         echo "\033[?1049h";
         try {
-            $this->browse(new TaskBoard($user));
+            $this->browse(new TaskBoard($user), new IdeaBoard($user));
         } finally {
             $this->terminal->restoreTty();
             echo "\033[?25h\033[?1049l";
@@ -61,17 +63,18 @@ class Todo extends Command
         return self::SUCCESS;
     }
 
-    private function browse(TaskBoard $board): void
+    private function browse(TaskBoard $board, IdeaBoard $ideas): void
     {
         $renderer = new Renderer($this->terminal);
         $editor = new NoteEditor($board, $renderer);
+        $ideaScreen = null;
         $message = '';
         $list = $board->planning(PlanningDestination::Today);
         $cursor = 0;
         while (true) {
             $reading = true;
             try {
-                $rows = $board->rows($list);
+                $rows = $ideaScreen?->rows() ?? $board->rows($list);
                 $reading = false;
                 if (isset($selected)) {
                     $index = $rows->search(fn ($row) => $row->id === $selected);
@@ -80,7 +83,7 @@ class Todo extends Command
                 }
                 while (true) {
                     $cursor = max(0, min($cursor, $rows->count() - 1));
-                    echo $renderer->render($list, $rows, $cursor, $message);
+                    echo $ideaScreen?->render($rows, $cursor, $message) ?? $renderer->render($list, $rows, $cursor, $message);
                     $message = '';
                     $key = $this->key();
                     $row = $rows->get($cursor);
@@ -94,8 +97,11 @@ class Todo extends Command
                     }
                     if (isset(KeyBindings::VIEWS[$key])) {
                         $view = KeyBindings::VIEWS[$key];
-                        $list = $view === 'projects' ? null : $board->planning($view);
+                        $ideaScreen = $view === 'ideas' ? new IdeaScreen($ideas, $renderer, $editor, $this->key(...)) : null;
+                        $list = $view instanceof PlanningDestination ? $board->planning($view) : null;
                         $cursor = 0;
+                    } elseif ($ideaScreen) {
+                        $message = $ideaScreen->handle($key, $row, $cursor);
                     } elseif ($row instanceof TodoList && $key === KeyBindings::OPEN) {
                         $list = $row;
                         $cursor = 0;
@@ -125,7 +131,7 @@ class Todo extends Command
             } catch (TaskChangedException|TaskUnavailableException|InvalidTaskMoveException $error) {
                 $message = $error->getMessage();
             } catch (ModelNotFoundException) {
-                $message = 'Task or project no longer available.';
+                $message = $ideaScreen ? 'Idea no longer available.' : 'Task or project no longer available.';
                 $list = null;
             } catch (ValidationException $error) {
                 $message = $error->getMessage();

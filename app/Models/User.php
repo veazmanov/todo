@@ -31,6 +31,11 @@ class User extends Authenticatable
         ];
     }
 
+    public function ideas(): HasMany
+    {
+        return $this->hasMany(Idea::class);
+    }
+
     public function tasks(): HasManyThrough
     {
         return $this->hasManyThrough(Task::class, TodoList::class);

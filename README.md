@@ -118,3 +118,19 @@ a project, a to add, e to rename, n to edit a note in remote Vim, x to complete,
 r to refresh and q to exit. Completion is immediate. The task list refreshes
 after writes and view changes. Use :wq to save or :q! to cancel. A failed
 note save leaves a private temporary draft on the server for recovery.
+
+### Ideas (terminal only)
+
+Press `d` to open Ideas. Ideas are private and separate from tasks. They do
+not affect planning lists, reminders or completion counts.
+
+- `a` captures a title. Use `e` to rename and `n` or Enter to edit notes in Vim.
+- `g` replaces comma-separated tags. Enter `-` to remove them.
+- `/` searches titles, notes, tags and project names. Submit an empty search to clear it.
+- `l` opens the project picker. Use `j` and `k` to select, Enter to link or
+  `q` to cancel. Choose No project to unlink.
+- `z` archives the selected idea. Press `Z` to browse the archive, where
+  `z` restores the selection. Press `Z` again to return.
+- `T` creates a task in the linked project or Inbox. `P` creates a new
+  standard project. Confirm with `y` to copy the notes and archive the idea.
+  Tasks also inherit the tags. The archived idea remains available for reference.
