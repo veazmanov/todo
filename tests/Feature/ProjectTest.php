@@ -148,7 +148,7 @@ test('projects of other users cannot be used, finished or edited', function () {
 test('the merge migration keeps every existing task and note', function () {
     $user = User::factory()->create();
     $today = $user->planningList('today');
-    $someday = $user->planningList('someday');
+    $someday = $user->todoLists()->create(['name' => 'Someday', 'system_key' => 'someday']);
     $area = $user->todoLists()->create(['name' => 'Work']);
     $migration = require database_path('migrations/2026_12_27_000000_merge_projects_into_lists.php');
     $migration->down();

@@ -27,8 +27,7 @@ class DemoDataSeeder extends Seeder
             ['title' => 'Reply to KPN about the roaming charge', 'position' => 1],
         ]);
 
-        $someday = $me->todoLists()->create(['name' => 'Someday', 'position' => 2]);
-        $someday->tasks()->createMany([
+        $me->inbox()->tasks()->createMany([
             ['title' => 'Learn to solder', 'position' => 0],
         ]);
 

@@ -39,7 +39,7 @@ test('one click moves a project without duplicating it or dropping its children'
         ->and($today->tasks()->count())->toBe(0);
     $this->patch(route('tasks.plan', $project), ['destination' => 'today'])->assertRedirect($target->pageUrl());
     expect($today->tasks()->count())->toBe(2);
-})->with(['this-week', 'inbox', 'someday']);
+})->with(['this-week', 'inbox']);
 
 test('invalid destinations and individual nested moves are rejected', function () {
     $user = User::factory()->create();
@@ -147,10 +147,37 @@ test('tasks added or moved to This Week go to the top while other lists append',
     }
     $untouched = $week->tasks()->whereTitle('First')->sole();
     $this->travel(1)->day();
-    $moved = $user->planningList('someday')->tasks()->create(['title' => 'Moved']);
-    $this->patch(route('tasks.plan', $moved), ['destination' => 'this-week'])->assertRedirect('/someday');
+    $moved = $user->planningList('today')->tasks()->create(['title' => 'Moved']);
+    $this->patch(route('tasks.plan', $moved), ['destination' => 'this-week'])->assertRedirect('/today');
 
     expect($week->openTasks()->pluck('title')->all())->toBe(['Moved', 'Second', 'First'])
         ->and($user->inbox()->openTasks()->pluck('title')->all())->toBe(['First', 'Second'])
         ->and($untouched->fresh()->updated_at->equalTo($untouched->updated_at))->toBeTrue();
+});
+
+test('Someday merges into each owner’s inbox without losing history or changing subtask order', function () {
+    $user = User::factory()->create();
+    $inbox = $user->inbox();
+    $first = $inbox->tasks()->create(['title' => 'Existing', 'position' => 7]);
+    $old = $user->todoLists()->create(['system_key' => 'someday', 'name' => 'Someday']);
+    $parent = $old->tasks()->create(['title' => 'Later', 'notes' => 'Keep']);
+    $child = $old->tasks()->create(['title' => 'Step', 'parent_id' => $parent->id, 'position' => 2, 'completed_at' => now()]);
+    $deleted = $old->tasks()->create(['title' => 'Dismissed']);
+    $deleted->delete();
+    $other = User::factory()->create();
+    $only = $other->todoLists()->create(['system_key' => 'someday', 'name' => 'Someday']);
+    $migration = require database_path('migrations/2026_12_29_145142_merge_someday_into_inbox.php');
+    $migration->up();
+
+    expect($inbox->openTasks()->pluck('id')->all())->toBe([$first->id, $parent->id])
+        ->and($parent->refresh()->notes)->toBe('Keep')
+        ->and($child->refresh()->todo_list_id)->toBe($inbox->id)
+        ->and($child->position)->toBe(2)
+        ->and($child->isComplete())->toBeTrue()
+        ->and($deleted->refresh()->todo_list_id)->toBe($inbox->id)
+        ->and($deleted->trashed())->toBeTrue()
+        ->and($other->inbox()->id)->toBe($only->id);
+    $this->actingAs($user)->get('/someday')->assertRedirect($inbox->pageUrl());
+    $this->get('/today')->assertDontSee('Someday');
+    $this->patchJson(route('tasks.plan', $parent), ['destination' => 'someday'])->assertUnprocessable();
 });

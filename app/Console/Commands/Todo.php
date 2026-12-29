@@ -15,7 +15,7 @@ use RuntimeException;
 
 class Todo extends Command
 {
-    private const MOVES = ['m' => 'maybe', 's' => 'someday', 'w' => 'this-week', 'T' => 'today', 'I' => 'inbox'];
+    private const MOVES = ['m' => 'maybe', 'W' => 'this-week', 'T' => 'today', 'I' => 'inbox'];
 
     protected $signature = 'todo';
 
@@ -86,13 +86,12 @@ class Todo extends Command
 
                         continue;
                     }
-                    if (in_array($key, ['t', 'i', 'p', 'W', 'S'], true)) {
+                    if (in_array($key, ['t', 'i', 'p', 'w'], true)) {
                         $list = match ($key) {
                             't' => $board->planning('today'),
                             'i' => $board->planning('inbox'),
                             'p' => null,
-                            'W' => $board->planning('this-week'),
-                            'S' => $board->planning('someday'),
+                            'w' => $board->planning('this-week'),
                         };
                         $cursor = 0;
                     } elseif ($row instanceof TodoList && in_array($key, ["\r", "\n"], true)) {
@@ -154,7 +153,7 @@ class Todo extends Command
         $position = $rows->isEmpty() ? 0 : $cursor + 1;
         $lines = [
             "\033[1;36m".$this->clean(" TODO   /   $title    $position/{$rows->count()}")."\033[0m",
-            $this->clean(' t Today  i Inbox  p Projects  W This Week  S Someday  r Refresh  q Quit'),
+            $this->clean(' t Today  i Inbox  p Projects  w This Week  r Refresh  q Quit'),
             '',
         ];
         foreach ($rows->slice($start, $height) as $i => $row) {
@@ -175,7 +174,7 @@ class Todo extends Command
         $lines[] = $this->clean($list ? ' j/k Select   a Add   e Rename   n Notes (Vim)   x Complete' : ' j/k Select   Enter Open project');
         if ($list) {
             $inbox = $rows->get($cursor)?->project_id ? 'Not planned' : 'Inbox';
-            $lines[] = $this->clean(" Move   m Maybe  s Someday  w This Week  T Today  I $inbox");
+            $lines[] = $this->clean(" Move   m Maybe  W This Week  T Today  I $inbox");
         }
         $lines[] = $this->clean(' '.$this->message);
         $this->message = '';

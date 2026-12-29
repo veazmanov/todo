@@ -22,11 +22,11 @@ test('ordinary tasks support nested subtasks, progress, ordering and planning mo
     $this->patch(route('tasks.toggle', $parent))->assertRedirect('/today');
     expect($pack->fresh()->isComplete())->toBeFalse();
     $this->patch(route('tasks.toggle', $parent));
-    $this->patch(route('tasks.plan', $parent), ['destination' => 'someday'])->assertRedirect('/today');
-    expect($list->tasks()->count())->toBe(0)->and($user->planningList('someday')->tasks()->count())->toBe(5);
+    $this->patch(route('tasks.plan', $parent), ['destination' => 'this-week'])->assertRedirect('/today');
+    expect($list->tasks()->count())->toBe(0)->and($user->planningList('this-week')->tasks()->count())->toBe(5);
     $this->deleteJson(route('tasks.destroy', $parent))->assertUnprocessable();
-    $this->delete(route('tasks.destroy', $parent), ['confirm_project' => 1])->assertRedirect('/someday');
-    expect($user->planningList('someday')->tasks()->count())->toBe(0);
+    $this->delete(route('tasks.destroy', $parent), ['confirm_project' => 1])->assertRedirect('/this-week');
+    expect($user->planningList('this-week')->tasks()->count())->toBe(0);
 });
 
 test('subtask creation validates all titles before saving and respects ownership', function () {

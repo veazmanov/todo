@@ -55,7 +55,7 @@ test('terminal moves keep project subtrees together and distinguish Maybe from T
     $task = $board->rows($project)->sole();
     $child = $project->tasks()->create(['title' => 'Outline', 'parent_id' => $task->id]);
 
-    foreach (['maybe', 'today', 'maybe', 'someday', 'this-week', 'inbox'] as $key) {
+    foreach (['maybe', 'today', 'maybe', 'this-week', 'inbox'] as $key) {
         $board->move($task, $key);
         $target = $key === 'inbox' ? $project : $board->planning($key === 'maybe' ? 'today' : $key);
         $task = $board->rows($target)->sole();
@@ -70,7 +70,7 @@ test('terminal moves keep project subtrees together and distinguish Maybe from T
 test('terminal moves standalone tasks to inbox and rejects foreign moves', function () {
     $user = User::factory()->create();
     $board = new TaskBoard($user);
-    $task = $user->planningList('someday')->tasks()->create(['title' => 'Read']);
+    $task = $user->planningList('this-week')->tasks()->create(['title' => 'Read']);
     $other = new TaskBoard(User::factory()->create());
     expect(fn () => $other->move($task, 'today'))->toThrow(ModelNotFoundException::class);
     $board->move($task->refresh(), 'inbox');

@@ -65,7 +65,6 @@ class TodoList extends Model
         'today' => 'Today',
         'this-week' => 'This Week',
         'inbox' => 'Inbox',
-        'someday' => 'Someday',
     ];
 
     public function pageUrl(): string
@@ -149,7 +148,7 @@ class TodoList extends Model
         return $tasks->firstWhere('is_next_step', true) ?? $tasks->firstWhere('blocked', false);
     }
 
-    public const URGENCY = ['Today', 'This Week', 'Not planned', 'Someday', 'Blocked'];
+    public const URGENCY = ['Today', 'This Week', 'Not planned', 'Blocked'];
 
     public function urgency(Task $task): string
     {
