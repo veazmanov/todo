@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+app=/var/www/todo.vjbe.net
+if [ -f "$app/artisan" ] && [ -f "$app/bin/todo-remote" ]; then
+    cd "$app"
+    exec env LOG_CHANNEL=stderr php artisan todo
+fi
+
+exec ssh -t hetzner 'cd /var/www/todo.vjbe.net && exec env LOG_CHANNEL=stderr php artisan todo'

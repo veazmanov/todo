@@ -72,3 +72,45 @@ second scheduler for this site through another account or system service.
 
 The scheduler checks every five minutes and catches up on unsent reminders
 after 09:00. For local testing use MAIL_MAILER=log and php artisan schedule:work.
+
+## Remote terminal
+
+Run `php artisan todo` in an interactive Unix terminal with PHP POSIX, stty and Vim.
+Set `TODO_SSH_LOGIN` to the effective Unix account and `TODO_USER_ID` to its numeric
+Laravel user ID in the server's .env. Missing or unmatched configuration denies access.
+Refresh cached configuration if enabled. This mapping is for a trusted operator.
+Anyone with SQLite write access can bypass application controls and access every account.
+
+### One-time Hetzner setup
+
+1. Deploy the command and launcher. Check the user ID against the intended account.
+2. As elgersmav, in /var/www/todo.vjbe.net, run
+   `sudo -u www-data php artisan backup:database --label=terminal`.
+   Inspect `stat -c '%U:%G %a %n' database database/database.sqlite` and record original permissions.
+3. Review and run `bash deploy/terminal-access.sh`. This requires sudo once during setup.
+   The script creates the todo-vjbe group for www-data and elgersmav. Only database/
+   and database/database.sqlite change group and mode. The directory needs write
+   access for SQLite journals. Setgid makes new entries inherit the group.
+   The script tests writes as both identities on a temporary database.
+4. Start a fresh SSH login and check `id` and `bin/todo-remote`. Existing SSH
+   multiplexers or tmux sessions may retain old group membership. Check the web
+   app too. Recheck permissions after restoring or replacing the SQLite file.
+
+To undo the setup, close terminal sessions and remove the two .env settings.
+For the original Hetzner ownership and modes verified on 2026-12-29, run
+`sudo chgrp www-data database database/database.sqlite`,
+`sudo chmod 00755 database` and `sudo chmod 0644 database/database.sqlite`.
+Remove the new memberships with `sudo gpasswd -d elgersmav todo-vjbe` and
+`sudo gpasswd -d www-data todo-vjbe`. Only remove the group if unused.
+
+### Use
+
+Copy bin/todo-remote to a directory on PATH on the Mac or Fedora host with
+a working `ssh hetzner` alias. On the application server the launcher runs
+directly. The launcher sends log output to stderr. No local database is needed.
+
+Use t for Today, i for Inbox, p for Projects, j/k to navigate, Enter to open
+a project, a to add, e to rename, n to edit a note in remote Vim, x to complete,
+r to refresh and q to exit. Completion is immediate. The task list refreshes
+after writes and view changes. Use :wq to save or :q! to cancel. A failed
+note save leaves a private temporary draft on the server for recovery.
