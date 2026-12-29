@@ -2,6 +2,10 @@
 
 namespace App\Console;
 
+use App\Actions\CreateTask;
+use App\Actions\MoveTask;
+use App\Actions\SaveTask;
+use App\Actions\ToggleTaskCompletion;
 use App\Models\Task;
 use App\Models\TodoList;
 use App\Models\User;
@@ -12,7 +16,13 @@ use RuntimeException;
 
 class TaskBoard
 {
-    public function __construct(private User $user) {}
+    public function __construct(
+        private User $user,
+        private CreateTask $create = new CreateTask,
+        private SaveTask $save = new SaveTask,
+        private MoveTask $move = new MoveTask,
+        private ToggleTaskCompletion $toggle = new ToggleTaskCompletion,
+    ) {}
 
     public function planning(string $key): TodoList
     {
@@ -44,13 +54,7 @@ class TaskBoard
 
     public function add(TodoList $list, string $title): void
     {
-        DB::transaction(function () use ($list, $title) {
-            $list = $this->ownedList($list);
-            $list->tasks()->create([
-                'title' => $this->title($title),
-                'position' => $list->positionForNewTask(),
-            ]);
-        });
+        ($this->create)($this->ownedList($list), ['title' => $this->title($title)]);
     }
 
     private function title(string $title): string
@@ -60,25 +64,12 @@ class TaskBoard
 
     public function rename(Task $task, string $title): void
     {
-        $this->change($task, fn (Task $current) => $current->update(['title' => $this->title($title)]));
+        $this->change($task, fn (Task $current) => ($this->save)($current, ['title' => $this->title($title)]));
     }
 
     public function move(Task $task, string $destination): string
     {
-        $this->change($task, function (Task $current) use ($destination) {
-            if ($current->parent_id || ! in_array($destination, [...array_keys(TodoList::PLANNING), 'maybe'], true)) {
-                throw new RuntimeException('Invalid task move.');
-            }
-
-            $list = $this->planning($destination === 'maybe' ? 'today' : $destination);
-            $current->moveTo($list, $current->project);
-            if ($list->system_key === 'today') {
-                $current->maybe_on = $destination === 'maybe' ? Task::today() : null;
-                if ($current->isDirty('maybe_on')) {
-                    $current->save();
-                }
-            }
-        });
+        $this->change($task, fn (Task $current) => ($this->move)($this->user, $current, $destination));
 
         return match ($destination) {
             'maybe' => 'Maybe',
@@ -89,7 +80,7 @@ class TaskBoard
 
     public function complete(Task $task): void
     {
-        $this->change($task, fn (Task $current) => $current->toggleCompletion());
+        $this->change($task, $this->toggle);
     }
 
     public function saveNote(Task $task, int $index, string $body): void
@@ -101,7 +92,7 @@ class TaskBoard
                 throw new RuntimeException('Note missing.');
             }
             $entries[$index]['body'] = $body;
-            $current->update(['note_entries' => $entries, 'notes' => null]);
+            ($this->save)($current, ['note_entries' => $entries]);
         });
     }
 

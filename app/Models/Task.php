@@ -228,20 +228,6 @@ class Task extends Model
         return $this->belongsTo(TodoList::class, 'project_id');
     }
 
-    public function toggleCompletion(): void
-    {
-        if ($this->maybe_on && $this->maybe_on < Task::today()) {
-            $this->maybe_on = null;
-        }
-        $this->is_next_step = false;
-        $this->update([
-            'blocked' => false,
-            'blocked_reason' => null,
-            'follow_up_on' => null,
-            'completed_at' => $this->isComplete() ? null : now(),
-        ]);
-    }
-
     public function isComplete(): bool
     {
         return $this->completed_at !== null;

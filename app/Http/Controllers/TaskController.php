@@ -2,6 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CreateTask;
+use App\Actions\DeferTask;
+use App\Actions\MoveTask;
+use App\Actions\SaveTask;
+use App\Actions\ToggleTaskCompletion;
 use App\Models\Task;
 use App\Models\TodoList;
 use Illuminate\Http\JsonResponse;
@@ -51,27 +56,21 @@ class TaskController extends Controller
         ]));
     }
 
-    public function store(Request $request, TodoList $list, ?Task $project = null): RedirectResponse|JsonResponse
+    public function store(Request $request, CreateTask $create, TodoList $list, ?Task $project = null): RedirectResponse|JsonResponse
     {
         $this->authorizeList($request, $list);
 
         $validated = $this->fields($request);
 
         abort_if($project && $project->todo_list_id !== $list->id, 404);
-        $taskProject = $project ? $project->project : $this->requestedProject($request);
-        // Unplanned project tasks live in the project, not in the Inbox.
-        $destination = ! $project && $taskProject && $list->isInbox() ? $taskProject : $list;
-        $nextPosition = $project
-            ? ($project->subtasks()->max('position') ?? -1) + 1
-            : $destination->positionForNewTask();
-
-        $task = $destination->tasks()->make([
-            ...$validated, 'position' => $nextPosition, 'parent_id' => $project?->id, 'project_id' => $taskProject?->id,
-        ]);
-        if (! $project && $list->system_key === 'today' && $request->boolean('maybe')) {
-            $task->maybe_on = Task::today();
-        }
-        $this->saveInList($task, null, $request->input('new_subtasks', []));
+        $task = $create(
+            $list,
+            $validated,
+            parent: $project,
+            project: $project ? null : $this->requestedProject($request),
+            maybe: $request->boolean('maybe'),
+            newSubtasks: $request->input('new_subtasks', []),
+        );
         if ($project) {
             return redirect($project->taskUrl())->with('task_added', true);
         }
@@ -86,7 +85,7 @@ class TaskController extends Controller
         ]);
     }
 
-    public function update(Request $request, Task $task): RedirectResponse|JsonResponse
+    public function update(Request $request, SaveTask $save, Task $task): RedirectResponse|JsonResponse
     {
         $this->authorizeTask($request, $task);
 
@@ -104,12 +103,8 @@ class TaskController extends Controller
         }
         $project = $request->has('project_id') ? $this->requestedProject($request) : $task->project;
 
-        $task->fill($validated);
-        if ($task->isDirty('remind_on')) {
-            $task->reminder_sent_at = null;
-        }
-        $converted = DB::transaction(function () use ($request, $task, $destination, $project, $convert, $goal) {
-            $this->saveInList($task, $destination, $request->input('new_subtasks', []), $project);
+        $converted = DB::transaction(function () use ($save, $validated, $request, $task, $destination, $project, $convert, $goal) {
+            $save($task, $validated, $destination, $project, $request->input('new_subtasks', []));
 
             return $convert ? $task->convertToProject($goal) : null;
         });
@@ -154,69 +149,41 @@ class TaskController extends Controller
         return redirect($source->pageUrl())->with('moved_to', $project->name ?? 'No project');
     }
 
-    public function defer(Request $request, Task $task): RedirectResponse
+    public function defer(Request $request, DeferTask $defer, Task $task): RedirectResponse
     {
         $this->authorizeTask($request, $task);
         abort_if($task->isComplete(), 409);
 
-        $task->remind_on = now(Task::TIMEZONE)->addWeeks(2)->toDateString();
-        $task->reminder_sent_at = null;
-        $task->maybe_on = null;
-        $task->save();
+        $defer($task);
 
         return redirect($this->returnUrl($request, $task, $task->list->pageUrl()));
     }
 
-    public function plan(Request $request, Task $task): RedirectResponse
+    public function plan(Request $request, MoveTask $move, Task $task): RedirectResponse
     {
         $this->authorizeTask($request, $task);
         $source = $task->list;
         abort_if($task->parent_id || $task->isComplete(), 409);
         $request->validate([
-            'destination' => ['required', 'string', Rule::in([...array_keys(TodoList::PLANNING), 'maybe'])],
+            'destination' => ['required', 'string', Rule::in(MoveTask::destinations())],
         ]);
         $key = $request->input('destination');
-        if ($source->system_key === 'today' && in_array($key, ['today', 'maybe'], true)) {
-            $task->maybe_on = $key === 'maybe' ? Task::today() : null;
-            $task->save();
+        abort_if($key === 'maybe' && $source->system_key !== 'today', 422);
+        $move($request->user(), $task, $key);
 
-            return redirect($this->returnUrl($request, $task, $source->pageUrl()))->with('moved_to', $task->maybe_on ? 'Maybe' : 'For sure');
-        }
-        abort_if($key === 'maybe', 422);
-        $destination = $request->user()->planningList($key);
-        $task->moveTo($destination, $task->project);
+        $label = $source->system_key === 'today' && in_array($key, ['today', 'maybe'], true)
+            ? ($task->maybe_on ? 'Maybe' : 'For sure')
+            : $task->list->name;
 
-        return redirect($this->returnUrl($request, $task, $source->pageUrl()))->with('moved_to', $task->list->name);
+        return redirect($this->returnUrl($request, $task, $source->pageUrl()))->with('moved_to', $label);
     }
 
-    private function saveInList(Task $task, ?TodoList $destination, array $newSubtasks = [], ?TodoList $project = null): void
-    {
-        DB::transaction(function () use ($task, $destination, $newSubtasks, $project) {
-            if ($destination) {
-                $task->moveTo($destination, $project);
-            } else {
-                $task->save();
-            }
-            if ($newSubtasks) {
-                $position = ($task->subtasks()->max('position') ?? -1) + 1;
-                foreach ($newSubtasks as $title) {
-                    $task->subtasks()->create([
-                        'title' => $title,
-                        'todo_list_id' => $task->todo_list_id,
-                        'project_id' => $task->project_id,
-                        'position' => $position++,
-                    ]);
-                }
-            }
-        });
-    }
-
-    public function toggle(Request $request, Task $task): RedirectResponse
+    public function toggle(Request $request, ToggleTaskCompletion $toggle, Task $task): RedirectResponse
     {
         $this->authorizeTask($request, $task);
 
         $before = $task->only(['maybe_on', 'is_next_step', 'blocked', 'blocked_reason', 'follow_up_on', 'completed_at']);
-        $task->toggleCompletion();
+        $toggle($task);
         if ($task->isComplete()) {
             $this->offerUndo($request, $task, 'Completed', $before);
         }
@@ -292,9 +259,6 @@ class TaskController extends Controller
         if ($request->has('blocked') && ! $request->boolean('blocked')) {
             $fields['blocked_reason'] = null;
             $fields['follow_up_on'] = null;
-        }
-        if (isset($fields['note_entries'])) {
-            $fields['notes'] = null;
         }
         if ($request->has('remind_on') || $request->has('email_reminder')) {
             $fields['email_reminder'] = $request->filled('remind_on') && $request->boolean('email_reminder');

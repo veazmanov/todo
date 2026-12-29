@@ -76,3 +76,32 @@ test('terminal moves standalone tasks to inbox and rejects foreign moves', funct
     $board->move($task->refresh(), 'inbox');
     expect($board->rows($user->inbox())->sole()->id)->toBe($task->id);
 });
+
+test('web and terminal edits preserve the same task across planning, notes and completion', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $inbox = $user->inbox();
+    $board->add($inbox, 'Draft');
+    $task = $board->rows($inbox)->sole();
+
+    $this->actingAs($user)->patchJson(route('tasks.plan', $task), ['destination' => 'maybe'])->assertUnprocessable();
+    $board->move($task, 'maybe');
+    $this->get('/today')->assertSee('Draft');
+    $this->patch(route('tasks.plan', $task), ['destination' => 'today'])->assertSessionHas('moved_to', 'For sure');
+
+    $today = $user->planningList('today');
+    $shown = $board->rows($today)->sole();
+    expect($shown->maybe_on)->toBeNull();
+    $this->patchJson(route('tasks.update', $task), ['title' => 'Outline', 'notes' => 'From web'])->assertOk();
+    expect(fn () => $board->saveNote($shown, 0, 'Stale'))->toThrow(RuntimeException::class, 'Task changed');
+    $current = $board->rows($today)->sole();
+    expect($current->noteEntries()[0]['body'])->toBe('From web');
+    $board->saveNote($current, 0, 'From terminal');
+    $this->patchJson(route('tasks.update', $task), ['title' => 'Final'])->assertOk();
+    $ready = $board->rows($today)->sole();
+    expect($ready->notes)->toBeNull()
+        ->and($ready->noteEntries()[0]['body'])->toBe('From terminal');
+    $board->complete($ready);
+    $this->patch(route('tasks.toggle', $task))->assertRedirect();
+    expect($board->rows($today)->sole()->title)->toBe('Final');
+});
