@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Console;
+namespace App\Console\Terminal;
 
 use App\Actions\CreateTask;
 use App\Actions\MoveTask;

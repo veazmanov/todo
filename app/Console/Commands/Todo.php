@@ -2,28 +2,26 @@
 
 namespace App\Console\Commands;
 
-use App\Console\TaskBoard;
+use App\Console\Terminal\KeyBindings;
+use App\Console\Terminal\NoteEditor;
+use App\Console\Terminal\Renderer;
+use App\Console\Terminal\TaskBoard;
 use App\Models\Task;
 use App\Models\TodoList;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Laravel\Prompts\Terminal;
 use RuntimeException;
 
 class Todo extends Command
 {
-    private const MOVES = ['m' => 'maybe', 'W' => 'this-week', 'T' => 'today', 'I' => 'inbox'];
-
     protected $signature = 'todo';
 
     protected $description = 'Browse and edit tasks in an interactive terminal';
 
     private Terminal $terminal;
-
-    private string $message = '';
 
     public function handle(): int
     {
@@ -61,6 +59,9 @@ class Todo extends Command
 
     private function browse(TaskBoard $board): void
     {
+        $renderer = new Renderer($this->terminal);
+        $editor = new NoteEditor($board, $renderer);
+        $message = '';
         $list = $board->planning('today');
         $cursor = 0;
         while (true) {
@@ -75,168 +76,69 @@ class Todo extends Command
                 }
                 while (true) {
                     $cursor = max(0, min($cursor, $rows->count() - 1));
-                    $this->draw($list, $rows, $cursor);
+                    echo $renderer->render($list, $rows, $cursor, $message);
+                    $message = '';
                     $key = $this->key();
                     $row = $rows->get($cursor);
-                    if (in_array($key, ['q', "\x03", "\x04", false], true)) {
+                    if ($key === KeyBindings::QUIT) {
                         return;
                     }
-                    if ($key === 'j' || $key === 'k') {
-                        $cursor += $key === 'j' ? 1 : -1;
+                    if ($key === KeyBindings::NEXT || $key === KeyBindings::PREVIOUS) {
+                        $cursor += $key === KeyBindings::NEXT ? 1 : -1;
 
                         continue;
                     }
-                    if (in_array($key, ['t', 'i', 'p', 'w'], true)) {
-                        $list = match ($key) {
-                            't' => $board->planning('today'),
-                            'i' => $board->planning('inbox'),
-                            'p' => null,
-                            'w' => $board->planning('this-week'),
-                        };
+                    if (isset(KeyBindings::VIEWS[$key])) {
+                        $view = KeyBindings::VIEWS[$key];
+                        $list = $view === 'projects' ? null : $board->planning($view);
                         $cursor = 0;
-                    } elseif ($row instanceof TodoList && in_array($key, ["\r", "\n"], true)) {
+                    } elseif ($row instanceof TodoList && $key === KeyBindings::OPEN) {
                         $list = $row;
                         $cursor = 0;
-                    } elseif ($list && $key === 'a') {
-                        if (($title = $this->askTitle('New task')) !== '') {
+                    } elseif ($list && $key === KeyBindings::ADD) {
+                        if (($title = $renderer->ask('New task')) !== '') {
                             $board->add($list, $title);
-                            $this->message = 'Added '.$title;
+                            $message = 'Added '.$title;
                         }
-                    } elseif ($row instanceof Task && isset(self::MOVES[$key])) {
-                        $target = $board->move($row, self::MOVES[$key]);
-                        $this->message = "Moved to $target · $row->title";
+                    } elseif ($row instanceof Task && isset(KeyBindings::MOVES[$key])) {
+                        $target = $board->move($row, KeyBindings::MOVES[$key]);
+                        $message = "Moved to $target · $row->title";
                         $selected = $row->id;
-                    } elseif ($row instanceof Task && $key === 'x') {
+                    } elseif ($row instanceof Task && $key === KeyBindings::COMPLETE) {
                         $board->complete($row);
-                        $this->message = 'Completed '.$row->title;
-                    } elseif ($row instanceof Task && $key === 'e') {
-                        if (($title = $this->askTitle('New title')) !== '') {
+                        $message = 'Completed '.$row->title;
+                    } elseif ($row instanceof Task && $key === KeyBindings::RENAME) {
+                        if (($title = $renderer->ask('New title')) !== '') {
                             $board->rename($row, $title);
                         }
-                    } elseif ($row instanceof Task && $key === 'n') {
-                        $this->editNote($board, $row);
-                    } elseif ($key !== 'r') {
+                    } elseif ($row instanceof Task && $key === KeyBindings::NOTES) {
+                        $message = $editor->edit($row);
+                    } elseif ($key !== KeyBindings::REFRESH) {
                         continue;
                     }
                     break;
                 }
             } catch (ModelNotFoundException) {
-                $this->message = 'Task or project no longer available.';
+                $message = 'Task or project no longer available.';
                 $list = null;
             } catch (ValidationException $error) {
-                $this->message = $error->getMessage();
+                $message = $error->getMessage();
             } catch (RuntimeException $error) {
                 if ($reading) {
                     throw $error;
                 }
-                $this->message = 'Could not save. Check for changes and try again.';
+                $message = 'Could not save. Check for changes and try again.';
             }
         }
     }
 
-    private function key(): string|false
+    private function key(): string
     {
         $this->terminal->setTty('-icanon -echo -isig -ixon min 1 time 0');
         try {
-            return fgetc(STDIN);
+            return KeyBindings::normalize(fgetc(STDIN));
         } finally {
             $this->terminal->restoreTty();
-        }
-    }
-
-    private function draw(?TodoList $list, Collection $rows, int $cursor): void
-    {
-        $this->terminal->initDimensions();
-        $height = max(1, $this->terminal->lines() - 7);
-        $start = max(0, $cursor - $height + 1);
-        $title = $list?->name ?? 'Projects';
-        $position = $rows->isEmpty() ? 0 : $cursor + 1;
-        $lines = [
-            "\033[1;36m".$this->clean(" TODO   /   $title    $position/{$rows->count()}")."\033[0m",
-            $this->clean(' t Today  i Inbox  p Projects  w This Week  r Refresh  q Quit'),
-            '',
-        ];
-        foreach ($rows->slice($start, $height) as $i => $row) {
-            if ($row instanceof TodoList) {
-                $label = "$row->name  ($row->open_project_tasks_count)";
-            } else {
-                $context = $list->system_key ? $row->project?->name : $list->urgency($row);
-                $label = ($row->blocked ? '[blocked] ' : '').($row->maybe_on ? '[maybe] ' : '').$row->title;
-                $label .= $row->subtasks_count ? "  $row->done_count/$row->subtasks_count" : '';
-                $label .= $context ? "   · $context" : '';
-            }
-            $lines[] = $i === $cursor ? "\033[7m".$this->clean(' > '.$label.' ')."\033[0m" : $this->clean('   '.$label);
-        }
-        if ($rows->isEmpty()) {
-            $lines[] = $list ? ' No open tasks' : ' No open projects';
-        }
-        $lines[] = '';
-        $lines[] = $this->clean($list ? ' j/k Select   a Add   e Rename   n Notes (Vim)   x Complete' : ' j/k Select   Enter Open project');
-        if ($list) {
-            $inbox = $rows->get($cursor)?->project_id ? 'Not planned' : 'Inbox';
-            $lines[] = $this->clean(" Move   m Maybe  W This Week  T Today  I $inbox");
-        }
-        $lines[] = $this->clean(' '.$this->message);
-        $this->message = '';
-        echo "\033[?25l\033[H\033[2J", implode("\n", $lines);
-    }
-
-    private function clean(string $value): string
-    {
-        return mb_strimwidth(preg_replace('/\p{Cc}/u', ' ', $value) ?? '', 0, max(2, $this->terminal->cols() - 1), '…');
-    }
-
-    private function askTitle(string $label): string
-    {
-        echo "\033[?25h\r\033[K", $label, ' (blank cancels): ';
-
-        return trim((string) fgets(STDIN));
-    }
-
-    private function editNote(TaskBoard $board, Task $task): void
-    {
-        $entries = $task->noteEntries();
-        $index = 0;
-        if (count($entries) > 1) {
-            echo "\033[H\033[2J";
-            foreach ($entries as $i => $entry) {
-                echo $this->clean(($i + 1).'  '.$entry['title']), "\n";
-            }
-            $index = (int) $this->askTitle('Note number') - 1;
-            if (! isset($entries[$index])) {
-                return;
-            }
-        }
-
-        $original = $entries[$index]['body'] ?? '';
-        $file = tempnam(sys_get_temp_dir(), 'todo-');
-        if (! $file || file_put_contents($file, $original) === false) {
-            throw new RuntimeException('Cannot prepare note.');
-        }
-        try {
-            echo "\033[?25h";
-            $vim = proc_open(['vim', '-N', '-u', 'NONE', '-i', 'NONE', '-n', '--', $file], [STDIN, STDOUT, STDERR], $pipes);
-            if (! $vim || proc_close($vim) !== 0) {
-                $this->message = 'Edit cancelled.';
-
-                return;
-            }
-            $body = file_get_contents($file);
-            if ($body !== false && $body !== $original) {
-                try {
-                    $board->saveNote($task, $index, preg_replace('/\n$/', '', $body));
-                } catch (RuntimeException|ValidationException $error) {
-                    $this->message = 'Unsaved draft: '.$file;
-                    $file = null;
-
-                    return;
-                }
-                $this->message = 'Note saved.';
-            }
-        } finally {
-            if ($file !== null) {
-                unlink($file);
-            }
         }
     }
 }

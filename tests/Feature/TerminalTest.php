@@ -1,6 +1,6 @@
 <?php
 
-use App\Console\TaskBoard;
+use App\Console\Terminal\TaskBoard;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
