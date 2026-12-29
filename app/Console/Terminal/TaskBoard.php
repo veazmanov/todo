@@ -7,6 +7,7 @@ use App\Actions\MoveTask;
 use App\Actions\SaveTask;
 use App\Actions\ToggleTaskCompletion;
 use App\Enums\PlanningDestination;
+use App\Exceptions\InvalidTaskMoveException;
 use App\Exceptions\TaskChangedException;
 use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
@@ -37,7 +38,7 @@ class TaskBoard
     public function rows(?TodoList $list): Collection
     {
         if (! $list) {
-            return $this->user->todoLists()->projects()->whereNull('finished_at')
+            return $this->user->openProjects()
                 ->withCount('openProjectTasks')->orderBy('position')->get();
         }
 
@@ -70,6 +71,26 @@ class TaskBoard
     public function rename(Task $task, string $title): void
     {
         $this->change($task, fn (Task $current) => ($this->save)($current, ['title' => $this->title($title)]));
+    }
+
+    public function projects(): Collection
+    {
+        return $this->user->openProjects()->orderBy('name')->get(['id', 'name']);
+    }
+
+    public function link(Task $shown, ?int $projectId): void
+    {
+        $this->change($shown, function (Task $task) use ($projectId) {
+            if ($task->parent_id) {
+                throw new InvalidTaskMoveException('Link the parent task to change its project.');
+            }
+            $project = null;
+            if ($projectId !== null) {
+                $project = $this->user->openProjects()->find($projectId)
+                    ?? throw new InvalidTaskMoveException('Project unavailable. Choose another project.');
+            }
+            $task->assignProject($project);
+        });
     }
 
     public function move(Task $task, PlanningDestination $destination): string

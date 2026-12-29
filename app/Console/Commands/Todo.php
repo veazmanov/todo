@@ -6,6 +6,7 @@ use App\Console\Terminal\IdeaBoard;
 use App\Console\Terminal\IdeaScreen;
 use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\NoteEditor;
+use App\Console\Terminal\ProjectPicker;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
 use App\Enums\PlanningDestination;
@@ -66,6 +67,7 @@ class Todo extends Command
     {
         $renderer = new Renderer($this->terminal);
         $editor = new NoteEditor($board, $renderer);
+        $picker = new ProjectPicker($renderer, $this->key(...));
         $ideaScreen = null;
         $message = '';
         $list = $board->planning(PlanningDestination::Today);
@@ -84,7 +86,7 @@ class Todo extends Command
                     $cursor = max(0, min($cursor, $rows->count() - 1));
                     echo $ideaScreen?->render($rows, $cursor, $message) ?? $renderer->render($list, $rows, $cursor, $message);
                     $message = '';
-                    $key = $this->key();
+                    $key = KeyBindings::normalize($this->key());
                     $row = $rows->get($cursor);
                     if ($key === KeyBindings::QUIT) {
                         return;
@@ -96,7 +98,7 @@ class Todo extends Command
                     }
                     if (isset(KeyBindings::VIEWS[$key])) {
                         $view = KeyBindings::VIEWS[$key];
-                        $ideaScreen = $view === 'ideas' ? new IdeaScreen($ideas, $renderer, $editor, $this->key(...)) : null;
+                        $ideaScreen = $view === 'ideas' ? new IdeaScreen($ideas, $renderer, $editor, $picker) : null;
                         $list = $view instanceof PlanningDestination ? $board->planning($view) : null;
                         $cursor = 0;
                     } elseif ($ideaScreen) {
@@ -115,6 +117,9 @@ class Todo extends Command
                             $board->add($list, $title);
                             $message = 'Added '.$title;
                         }
+                    } elseif ($row instanceof Task && $key === KeyBindings::LINK) {
+                        $message = $picker->choose($row, $board->projects(), $board->link(...));
+                        $selected = $row->id;
                     } elseif ($row instanceof Task && isset(KeyBindings::MOVES[$key])) {
                         $target = $board->move($row, KeyBindings::MOVES[$key]);
                         $message = "Moved to $target · $row->title";
@@ -157,11 +162,30 @@ class Todo extends Command
         }
     }
 
-    private function key(): string
+    private function key(): string|false
     {
         $this->terminal->setTty('-icanon -echo -isig -ixon min 1 time 0');
         try {
-            return KeyBindings::normalize(fgetc(STDIN));
+            $key = fgetc(STDIN);
+            if ($key !== "\033") {
+                return $key;
+            }
+
+            // Consume a whole escape sequence so a left arrow cannot trigger Dismiss.
+            $sequence = $key;
+            $write = $except = null;
+            while (strlen($sequence) < 32) {
+                $read = [STDIN];
+                if (! stream_select($read, $write, $except, 0, 50000) || ($next = fgetc(STDIN)) === false) {
+                    break;
+                }
+                $sequence .= $next;
+                if (strlen($sequence) === 2 ? ! in_array($next, ['[', 'O'], true) : ord($next) >= 64) {
+                    break;
+                }
+            }
+
+            return $sequence;
         } finally {
             $this->terminal->restoreTty();
         }

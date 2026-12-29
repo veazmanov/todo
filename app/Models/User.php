@@ -65,6 +65,11 @@ class User extends Authenticatable
         return $this->todoLists()->firstOrCreate(['system_key' => $list->value], ['name' => $list->label()]);
     }
 
+    public function openProjects(): HasMany
+    {
+        return $this->todoLists()->projects()->whereNull('finished_at');
+    }
+
     public function todoLists(): HasMany
     {
         return $this->hasMany(TodoList::class);

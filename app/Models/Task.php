@@ -111,6 +111,12 @@ class Task extends Model
         ]);
     }
 
+    public function assignProject(?TodoList $project): void
+    {
+        $list = $this->list;
+        $this->moveTo($list->system_key ? $list : ($project ?? $list->user->inbox()), $project);
+    }
+
     /**
      * Plan a task without losing its project. A project task leaving the
      * plan goes back to its project instead of the Inbox.

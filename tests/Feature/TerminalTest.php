@@ -184,3 +184,47 @@ test('terminal undo refuses changed tasks and foreign dismissals', function () {
     expect(fn () => $board->undo())->toThrow(TaskChangedException::class);
     expect($task->refresh()->isComplete())->toBeTrue();
 });
+
+test('linking and unlinking keep the plan and project of each subtask in sync', function (PlanningDestination $destination) {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $project = $user->todoLists()->create(['name' => 'Essays']);
+    $list = $board->planning($destination);
+    $board->add($list, 'Draft');
+    $task = $board->rows($list)->sole();
+    if ($destination === PlanningDestination::Maybe) {
+        $board->move($task, $destination);
+    }
+    $child = $list->tasks()->create(['title' => 'Outline', 'parent_id' => $task->id]);
+    $board->link($board->rows($list)->sole(), $project->id);
+    $linked = $board->rows($project)->sole();
+    expect($linked->todo_list_id)->toBe($list->isInbox() ? $project->id : $list->id)
+        ->and($linked->maybe_on)->toBe($destination === PlanningDestination::Maybe ? Task::today() : null)
+        ->and($child->refresh()->project_id)->toBe($project->id)
+        ->and($child->todo_list_id)->toBe($linked->todo_list_id);
+    $board->link($linked, null);
+    expect($board->rows($list)->sole()->project_id)->toBeNull()
+        ->and($child->refresh()->todo_list_id)->toBe($list->id)
+        ->and($child->project_id)->toBeNull()
+        ->and($child->parent_id)->toBe($task->id);
+})->with(PlanningDestination::cases());
+
+test('terminal project linking rechecks ownership, project availability and stale tasks', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $other = User::factory()->create();
+    $foreign = $other->todoLists()->create(['name' => 'Foreign']);
+    $project = $user->todoLists()->create(['name' => 'Essays']);
+    $list = $user->inbox();
+    $board->add($list, 'Pitch');
+    $shown = $board->rows($list)->sole();
+    expect($board->projects()->sole()->id)->toBe($project->id);
+    $project->update(['finished_at' => now()]);
+    foreach ([$foreign, $project, $list] as $invalid) {
+        expect(fn () => $board->link($shown, $invalid->id))->toThrow(InvalidTaskMoveException::class);
+    }
+    expect(fn () => (new TaskBoard($other))->link($shown, $foreign->id))->toThrow(TaskUnavailableException::class);
+    $shown->fresh()->update(['title' => 'Changed']);
+    expect(fn () => $board->link($shown, null))->toThrow(TaskChangedException::class);
+    expect($shown->refresh()->project_id)->toBeNull();
+});

@@ -3,7 +3,6 @@
 namespace App\Console\Terminal;
 
 use App\Models\Idea;
-use Closure;
 use Illuminate\Support\Collection;
 
 class IdeaScreen
@@ -12,7 +11,7 @@ class IdeaScreen
 
     private string $search = '';
 
-    public function __construct(private IdeaBoard $board, private Renderer $renderer, private NoteEditor $editor, private Closure $readKey) {}
+    public function __construct(private IdeaBoard $board, private Renderer $renderer, private NoteEditor $editor, private ProjectPicker $picker) {}
 
     public function rows(): Collection
     {
@@ -84,7 +83,7 @@ class IdeaScreen
                 $this->board->edit($idea, ['tags' => $tags === '-' ? [] : array_map('trim', explode(',', $tags))]);
             }
         } elseif ($key === KeyBindings::LINK) {
-            $this->chooseProject($idea);
+            return $this->picker->choose($idea, $this->board->projects(), $this->board->link(...));
         } elseif ($key === KeyBindings::ARCHIVE) {
             $this->board->archive($idea);
 
@@ -100,29 +99,5 @@ class IdeaScreen
         }
 
         return '';
-    }
-
-    private function chooseProject(Idea $idea): void
-    {
-        $options = $this->board->projects()->pluck('name', 'id')->prepend('No project', 0);
-        $ids = $options->keys();
-        $labels = $options->values();
-        $cursor = (int) $ids->search($idea->project_id ?? 0);
-        $footer = [KeyBindings::NEXT.'/'.KeyBindings::PREVIOUS.' Select   '.KeyBindings::OPEN.' Link   '.KeyBindings::QUIT.' Cancel'];
-        while (true) {
-            echo $this->renderer->screen('Link idea to project', $labels, $cursor, $idea->title, $footer, '', fn ($name) => $name);
-            $key = ($this->readKey)();
-            if ($key === KeyBindings::QUIT || $key === "\033") {
-                return;
-            }
-            if ($key === KeyBindings::OPEN) {
-                $this->board->link($idea, $ids[$cursor] ?: null);
-
-                return;
-            }
-            if ($key === KeyBindings::NEXT || $key === KeyBindings::PREVIOUS) {
-                $cursor = max(0, min($ids->count() - 1, $cursor + ($key === KeyBindings::NEXT ? 1 : -1)));
-            }
-        }
     }
 }

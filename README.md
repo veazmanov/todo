@@ -113,6 +113,13 @@ Use t for Today, i for Inbox, p for Projects, w for This Week and s for Someday/
 Move the selected task with m (If time permits today), T (Today for sure), W (This Week), S (Someday/Maybe)
 or I (Inbox, or Not planned within its project). Subtasks move with it. Someday/Maybe holds postponed tasks indefinitely. Unfinished optional Today tasks return to Inbox or their project at Amsterdam midnight.
 
+Press `l` on a task to link it to a project. Type part of its name,
+then Enter to link the first match. Tab cycles through matches. Use `/` to
+start a search with a reserved key like j, k or q. Escape cancels. You can
+also browse with `j/k` and cancel with `q` before typing. Choose No project to unlink. Scheduled tasks keep their
+plan. Linking from Inbox files the task in its project. Unlinking an unplanned
+task returns it to Inbox. Subtasks follow their parent.
+
 Use j/k to navigate, Enter to open
 a project, a to add, e to rename, n to edit a note in remote Vim, x to complete,
 D to dismiss, r to refresh and q to exit. Dismissed tasks stay out of Done

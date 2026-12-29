@@ -15,7 +15,7 @@ test('navigation and move shortcuts remain distinct and show the selected task c
         ->and(KeyBindings::moves(false))->toContain('W This Week', 'I Inbox', 'm If time permits', 'S Someday/Maybe')
         ->and(KeyBindings::moves(true))->toContain('I Not planned')
         ->and(KeyBindings::actions(true))->toContain('Enter Open project')->not->toContain('x Complete')
-        ->and(KeyBindings::actions(false))->toContain('j/k Select', 'n Notes (Vim)', 'x Complete', 'D Dismiss', 'u Undo');
+        ->and(KeyBindings::actions(false))->toContain('j/k Select', 'n Notes', 'l Link', 'x Complete', 'D Dismiss', 'u Undo');
 });
 
 test('terminal input aliases preserve both enter keys and clean exits', function () {

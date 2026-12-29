@@ -81,7 +81,7 @@ final class KeyBindings
         $select = ' '.self::NEXT.'/'.self::PREVIOUS.' Select   ';
 
         return $select.($projects ? self::OPEN.' Open project   '.self::UNDO.' Undo' : implode('  ', [
-            self::ADD.' Add', self::RENAME.' Rename', self::NOTES.' Notes (Vim)', self::COMPLETE.' Complete', self::DISMISS.' Dismiss', self::UNDO.' Undo',
+            self::ADD.' Add', self::RENAME.' Rename', self::NOTES.' Notes', self::LINK.' Link', self::COMPLETE.' Complete', self::DISMISS.' Dismiss', self::UNDO.' Undo',
         ]));
     }
 

@@ -148,7 +148,7 @@ class TaskController extends Controller
         abort_if($task->parent_id, 409);
         $project = $this->requestedProject($request);
         $source = $task->list;
-        $task->moveTo($source->system_key ? $source : $request->user()->inbox(), $project);
+        $task->assignProject($project);
 
         return redirect($source->pageUrl())->with('moved_to', $project->name ?? 'No project');
     }

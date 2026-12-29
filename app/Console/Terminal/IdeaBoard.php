@@ -32,7 +32,7 @@ class IdeaBoard
 
     public function projects(): Collection
     {
-        return $this->user->todoLists()->projects()->whereNull('finished_at')->orderBy('name')->get();
+        return $this->user->openProjects()->orderBy('name')->get();
     }
 
     public function add(string $title): Idea
@@ -58,7 +58,7 @@ class IdeaBoard
 
     private function project(int $id): TodoList
     {
-        return $this->user->todoLists()->projects()->whereNull('finished_at')->find($id)
+        return $this->user->openProjects()->find($id)
             ?? throw ValidationException::withMessages(['project' => 'Project unavailable. Choose another project.']);
     }
 
