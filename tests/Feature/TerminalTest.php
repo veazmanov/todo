@@ -1,6 +1,10 @@
 <?php
 
 use App\Console\Terminal\TaskBoard;
+use App\Enums\PlanningDestination;
+use App\Exceptions\InvalidTaskMoveException;
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -18,11 +22,11 @@ test('terminal planning and projects share tasks and preserve notes', function (
     expect($board->rows(null)->sole()->open_project_tasks_count)->toBe(1);
     $task = $board->rows($project)->sole();
     expect($task->project_id)->toBe($project->id);
-    $task->moveTo($board->planning('today'), $project);
+    $task->moveTo($board->planning(PlanningDestination::Today), $project);
     $task->update(['note_entries' => [['title' => 'One', 'body' => 'Keep'], ['title' => 'Two', 'body' => 'Old']]]);
     $board->saveNote($board->rows($project)->sole(), 1, 'New');
     expect(array_column($task->refresh()->noteEntries(), 'body'))->toBe(['Keep', 'New']);
-    $board->rename($board->rows($board->planning('today'))->sole(), 'Revised');
+    $board->rename($board->rows($board->planning(PlanningDestination::Today))->sole(), 'Revised');
     expect($task->refresh()->title)->toBe('Revised');
     $task->update(['blocked' => true, 'blocked_reason' => 'Review']);
     $board->complete($board->rows($project)->sole());
@@ -36,14 +40,14 @@ test('terminal rejects stale edits and foreign tasks and lists', function () {
     $board = new TaskBoard($user);
     $other = User::factory()->create()->inbox();
     $foreign = $other->tasks()->create(['title' => 'Private']);
-    expect(fn () => $board->complete($foreign))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $board->complete($foreign))->toThrow(TaskUnavailableException::class);
     expect(fn () => $board->add($other, 'No'))->toThrow(ModelNotFoundException::class);
     expect(fn () => $board->rows($other))->toThrow(ModelNotFoundException::class);
     $inbox = $user->inbox();
     $board->add($inbox, 'Original');
     $task = $board->rows($inbox)->sole();
     $task->fresh()->update(['title' => 'Web']);
-    expect(fn () => $board->rename($task, 'Terminal'))->toThrow(RuntimeException::class);
+    expect(fn () => $board->rename($task, 'Terminal'))->toThrow(TaskChangedException::class);
     expect($task->refresh()->title)->toBe('Web');
 });
 
@@ -56,8 +60,8 @@ test('terminal moves keep project subtrees together and distinguish Maybe from T
     $child = $project->tasks()->create(['title' => 'Outline', 'parent_id' => $task->id]);
 
     foreach (['maybe', 'today', 'maybe', 'this-week', 'inbox'] as $key) {
-        $board->move($task, $key);
-        $target = $key === 'inbox' ? $project : $board->planning($key === 'maybe' ? 'today' : $key);
+        $board->move($task, PlanningDestination::from($key));
+        $target = $key === 'inbox' ? $project : $board->planning(PlanningDestination::from($key));
         $task = $board->rows($target)->sole();
         expect($task->todo_list_id)->toBe($target->id)
             ->and($task->project_id)->toBe($project->id)
@@ -70,10 +74,10 @@ test('terminal moves keep project subtrees together and distinguish Maybe from T
 test('terminal moves standalone tasks to inbox and rejects foreign moves', function () {
     $user = User::factory()->create();
     $board = new TaskBoard($user);
-    $task = $user->planningList('this-week')->tasks()->create(['title' => 'Read']);
+    $task = $user->planningList(PlanningDestination::ThisWeek)->tasks()->create(['title' => 'Read']);
     $other = new TaskBoard(User::factory()->create());
-    expect(fn () => $other->move($task, 'today'))->toThrow(ModelNotFoundException::class);
-    $board->move($task->refresh(), 'inbox');
+    expect(fn () => $other->move($task, PlanningDestination::Today))->toThrow(TaskUnavailableException::class);
+    $board->move($task->refresh(), PlanningDestination::Inbox);
     expect($board->rows($user->inbox())->sole()->id)->toBe($task->id);
 });
 
@@ -85,15 +89,15 @@ test('web and terminal edits preserve the same task across planning, notes and c
     $task = $board->rows($inbox)->sole();
 
     $this->actingAs($user)->patchJson(route('tasks.plan', $task), ['destination' => 'maybe'])->assertUnprocessable();
-    $board->move($task, 'maybe');
+    $board->move($task, PlanningDestination::Maybe);
     $this->get('/today')->assertSee('Draft');
     $this->patch(route('tasks.plan', $task), ['destination' => 'today'])->assertSessionHas('moved_to', 'For sure');
 
-    $today = $user->planningList('today');
+    $today = $user->planningList(PlanningDestination::Today);
     $shown = $board->rows($today)->sole();
     expect($shown->maybe_on)->toBeNull();
     $this->patchJson(route('tasks.update', $task), ['title' => 'Outline', 'notes' => 'From web'])->assertOk();
-    expect(fn () => $board->saveNote($shown, 0, 'Stale'))->toThrow(RuntimeException::class, 'Task changed');
+    expect(fn () => $board->saveNote($shown, 0, 'Stale'))->toThrow(TaskChangedException::class, 'Task changed');
     $current = $board->rows($today)->sole();
     expect($current->noteEntries()[0]['body'])->toBe('From web');
     $board->saveNote($current, 0, 'From terminal');
@@ -104,4 +108,29 @@ test('web and terminal edits preserve the same task across planning, notes and c
     $board->complete($ready);
     $this->patch(route('tasks.toggle', $task))->assertRedirect();
     expect($board->rows($today)->sole()->title)->toBe('Final');
+});
+
+test('planning distinguishes a changed task, a missing task and an invalid subtask move', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $inbox = $user->inbox();
+    $task = $inbox->tasks()->create(['title' => 'Draft']);
+    $child = $inbox->tasks()->create(['title' => 'Outline', 'parent_id' => $task->id]);
+    $shown = $board->rows($inbox)->sole();
+    $task->update(['title' => 'Changed on web']);
+
+    expect(fn () => $board->move($shown, PlanningDestination::Today))->toThrow(TaskChangedException::class);
+    expect(fn () => $board->move($child->fresh(), PlanningDestination::ThisWeek))->toThrow(InvalidTaskMoveException::class);
+    $task->update(['completed_at' => now()]);
+    expect(fn () => $board->move($shown, PlanningDestination::Inbox))->toThrow(TaskUnavailableException::class);
+    expect($user->todoLists()->count())->toBe(1);
+});
+
+test('Maybe always resolves to Today and never creates another list', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $maybe = $board->planning(PlanningDestination::Maybe);
+    expect($maybe->isToday())->toBeTrue()
+        ->and($maybe->id)->toBe($board->planning(PlanningDestination::Today)->id)
+        ->and($user->todoLists()->count())->toBe(1);
 });

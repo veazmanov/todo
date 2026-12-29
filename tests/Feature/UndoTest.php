@@ -1,11 +1,12 @@
 <?php
 
+use App\Enums\PlanningDestination;
 use App\Models\Task;
 use App\Models\User;
 
 test('undoing a dismissal restores the task with only the subtasks dismissed with it', function () {
     $user = User::factory()->create();
-    $list = $user->planningList('today');
+    $list = $user->planningList(PlanningDestination::Today);
     $task = $list->tasks()->create(['title' => 'Pack']);
     $child = $list->tasks()->create(['title' => 'Clothes', 'parent_id' => $task->id]);
     $leaf = $list->tasks()->create(['title' => 'Socks', 'parent_id' => $child->id]);

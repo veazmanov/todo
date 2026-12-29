@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -226,6 +228,29 @@ class Task extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(TodoList::class, 'project_id');
+    }
+
+    /** Recheck a displayed task inside the caller's write transaction. */
+    public function currentForUpdate(User $user): self
+    {
+        $current = $user->tasks()->lockForUpdate()->find($this->id);
+        if (! $current) {
+            throw new TaskUnavailableException('Task is no longer available.');
+        }
+
+        if ($current->isComplete()) {
+            throw new TaskUnavailableException('Task already completed. Reopen it before making changes.');
+        }
+
+        // Timestamps have second precision. Compare stored fields, ignoring query-only columns.
+        $shown = $this->getRawOriginal();
+        foreach ($current->getRawOriginal() as $field => $value) {
+            if ($field !== 'laravel_through_key' && (! array_key_exists($field, $shown) || $shown[$field] !== $value)) {
+                throw new TaskChangedException('Task changed elsewhere. Review the refreshed task and retry.');
+            }
+        }
+
+        return $current;
     }
 
     public function isComplete(): bool

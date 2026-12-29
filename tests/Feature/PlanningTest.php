@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlanningDestination;
 use App\Models\Task;
 use App\Models\User;
 
@@ -8,7 +9,7 @@ test('today is private, supports rapid capture and keeps unfinished tasks across
     $existing = $user->todoLists()->create(['name' => 'Today']);
     $this->get('/today')->assertRedirect(route('login'));
     $this->actingAs($user)->get('/today')->assertOk()->assertSee('What do you need to do today?');
-    $today = $user->planningList('today');
+    $today = $user->planningList(PlanningDestination::Today);
     expect($today->id)->not->toBe($existing->id);
     $this->post(route('tasks.store', $today), ['title' => 'Buy pencils'])->assertRedirect('/today');
     $task = $today->tasks()->sole();
@@ -24,11 +25,11 @@ test('today is private, supports rapid capture and keeps unfinished tasks across
 
 test('one click moves a project without duplicating it or dropping its children', function (string $destination) {
     $user = User::factory()->create();
-    $today = $user->planningList('today');
+    $today = $user->planningList(PlanningDestination::Today);
     $project = $today->tasks()->create(['title' => 'Launch now', 'notes' => 'Preserved']);
     $project->forceFill(['is_project' => true])->save();
     $child = $today->tasks()->create(['title' => 'Child', 'parent_id' => $project->id]);
-    $target = $user->planningList($destination);
+    $target = $user->planningList(PlanningDestination::from($destination));
     $this->actingAs($user)->patch(route('tasks.plan', $project), ['destination' => $destination])
         ->assertRedirect('/today')->assertSessionHas('moved_to', $target->name);
     $this->get('/today')->assertDontSee('Launch now');
@@ -43,7 +44,7 @@ test('one click moves a project without duplicating it or dropping its children'
 
 test('invalid destinations and individual nested moves are rejected', function () {
     $user = User::factory()->create();
-    $list = $user->planningList('today');
+    $list = $user->planningList(PlanningDestination::Today);
     $task = $list->tasks()->create(['title' => 'Group']);
     $child = $list->tasks()->create(['title' => 'Nested', 'parent_id' => $task->id]);
     $this->actingAs($user)->patchJson(route('tasks.plan', $task), ['destination' => 'other'])->assertUnprocessable();
@@ -54,7 +55,7 @@ test('invalid destinations and individual nested moves are rejected', function (
 test('only unfinished Maybe tasks and their children return to Inbox at Amsterdam midnight', function () {
     $this->travelTo(now('Europe/Amsterdam')->setTime(23, 59));
     $user = User::factory()->create();
-    $today = $user->planningList('today');
+    $today = $user->planningList(PlanningDestination::Today);
     $sure = $today->tasks()->create(['title' => 'Committed']);
     $this->actingAs($user)->post(route('tasks.store', $today), ['title' => 'Optional', 'maybe' => 1])->assertRedirect('/today');
     $maybe = $today->tasks()->whereTitle('Optional')->firstOrFail();
@@ -81,7 +82,7 @@ test('only unfinished Maybe tasks and their children return to Inbox at Amsterda
 
 test('dragging between Today sections saves the drop position and works with an empty destination', function () {
     $user = User::factory()->create();
-    $today = $user->planningList('today');
+    $today = $user->planningList(PlanningDestination::Today);
     $this->actingAs($user)->get('/today')->assertSee('data-today-section="maybe"', false);
     foreach (['First', 'Last', 'Middle'] as $position => $title) {
         $tasks[] = $today->tasks()->create(compact('title', 'position'));
@@ -101,9 +102,9 @@ test('dragging between Today sections saves the drop position and works with an 
 
 test('a stale or foreign drop cannot change Today membership', function () {
     $user = User::factory()->create();
-    $today = $user->planningList('today');
+    $today = $user->planningList(PlanningDestination::Today);
     $task = $today->tasks()->create(['title' => 'Keep here']);
-    $other = User::factory()->create()->planningList('today')->tasks()->create(['title' => 'Private']);
+    $other = User::factory()->create()->planningList(PlanningDestination::Today)->tasks()->create(['title' => 'Private']);
     $url = route('tasks.order', [$today, 'maybe' => 1]);
     $this->actingAs($user)->patchJson($url, ['moved_id' => $task->id, 'ids' => [$other->id]])->assertConflict();
     $this->patchJson($url, ['moved_id' => $other->id, 'ids' => [$other->id]])->assertConflict();
@@ -113,7 +114,7 @@ test('a stale or foreign drop cannot change Today membership', function () {
 test('deferring a task keeps it in Scheduled for two Amsterdam calendar weeks', function () {
     $this->travelTo(now(Task::TIMEZONE)->setDate(2026, 3, 20)->setTime(0, 15));
     $user = User::factory()->create();
-    $task = $user->planningList('today')->tasks()->create(['title' => 'Check seedlings']);
+    $task = $user->planningList(PlanningDestination::Today)->tasks()->create(['title' => 'Check seedlings']);
     $task->forceFill(['maybe_on' => Task::today(), 'reminder_sent_at' => now(), 'email_reminder' => true])->save();
 
     $this->actingAs($user)->get('/today')->assertSeeInOrder(['Defer', route('tasks.defer', $task), '2 weeks']);
@@ -139,7 +140,7 @@ test('another user cannot defer a task', function () {
 
 test('tasks added or moved to This Week go to the top while other lists append', function () {
     $user = User::factory()->create();
-    $week = $user->planningList('this-week');
+    $week = $user->planningList(PlanningDestination::ThisWeek);
     $this->actingAs($user);
     foreach (['First', 'Second'] as $title) {
         $this->post(route('tasks.store', $week), compact('title'))->assertRedirect('/this-week');
@@ -147,7 +148,7 @@ test('tasks added or moved to This Week go to the top while other lists append',
     }
     $untouched = $week->tasks()->whereTitle('First')->sole();
     $this->travel(1)->day();
-    $moved = $user->planningList('today')->tasks()->create(['title' => 'Moved']);
+    $moved = $user->planningList(PlanningDestination::Today)->tasks()->create(['title' => 'Moved']);
     $this->patch(route('tasks.plan', $moved), ['destination' => 'this-week'])->assertRedirect('/today');
 
     expect($week->openTasks()->pluck('title')->all())->toBe(['Moved', 'Second', 'First'])
@@ -180,4 +181,17 @@ test('Someday merges into each owner’s inbox without losing history or changin
     $this->actingAs($user)->get('/someday')->assertRedirect($inbox->pageUrl());
     $this->get('/today')->assertDontSee('Someday');
     $this->patchJson(route('tasks.plan', $parent), ['destination' => 'someday'])->assertUnprocessable();
+});
+
+test('a completed task cannot be moved and the browser explains why', function () {
+    $user = User::factory()->create();
+    $list = $user->inbox();
+    $task = $list->tasks()->create(['title' => 'Done', 'completed_at' => now()]);
+    $url = route('tasks.plan', $task);
+    $this->actingAs($user)->patchJson($url, ['destination' => 'today'])
+        ->assertConflict()->assertJsonPath('message', 'Task already completed. Reopen it before making changes.');
+    $this->patch($url, ['destination' => 'today'])->assertRedirect($list->pageUrl());
+    $this->get($list->pageUrl())->assertSee('Task already completed. Reopen it before making changes.');
+    expect($task->refresh()->todo_list_id)->toBe($list->id);
+    $this->actingAs(User::factory()->create())->patchJson($url, ['destination' => 'today'])->assertNotFound();
 });

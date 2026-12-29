@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlanningDestination;
 use App\Models\Task;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -15,7 +16,7 @@ Schedule::command('tasks:remind')->everyFiveMinutes()->withoutOverlapping(30);
 Artisan::command('tasks:return-maybes', function () {
     $expired = Task::where('maybe_on', '<', Task::today())
         ->whereNull('completed_at')->whereNull('parent_id')
-        ->whereHas('list', fn ($query) => $query->where('system_key', 'today'));
+        ->whereHas('list', fn ($query) => $query->where('system_key', PlanningDestination::Today->value));
 
     foreach ($expired->orderBy('position')->orderBy('id')->pluck('id') as $id) {
         DB::transaction(function () use ($expired, $id) {

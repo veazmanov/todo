@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlanningDestination;
 use App\Models\Task;
 use App\Models\User;
 
@@ -89,7 +90,7 @@ test('open and completed tasks are split correctly on the list show page', funct
 
 test('a task with subtasks can be deleted from its row or project card without a confirmation', function () {
     $user = User::factory()->create();
-    $list = $user->planningList('today');
+    $list = $user->planningList(PlanningDestination::Today);
     $task = $list->tasks()->create(['title' => 'Pack']);
     $list->tasks()->create(['title' => 'Socks', 'parent_id' => $task->id]);
 

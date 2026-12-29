@@ -23,7 +23,7 @@ class OrganisationController extends Controller
         ])['ids'];
 
         $moved = $request->integer('moved_id');
-        abort_if($moved && ($project || $list?->system_key !== 'today'), 422);
+        abort_if($moved && ($project || ! $list?->isToday()), 422);
 
         DB::transaction(function () use ($request, $list, $project, $ids, $moved) {
             $query = $list ? $list->openTasks() : $request->user()->todoLists()->projects()->whereNull('finished_at');
@@ -32,7 +32,7 @@ class OrganisationController extends Controller
                 $query->where('project_id', $request->integer('in_project'))->whereIn('id', $ids);
             } elseif ($project) {
                 $query = $project->subtasks()->visible()->whereNull('completed_at');
-            } elseif ($list?->system_key === 'today') {
+            } elseif ($list?->isToday()) {
                 $maybe = $request->boolean('maybe');
                 if ($moved) {
                     $task = $list->openTasks()->whereNull('maybe_on', 'and', ! $maybe)

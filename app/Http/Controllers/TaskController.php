@@ -7,6 +7,10 @@ use App\Actions\DeferTask;
 use App\Actions\MoveTask;
 use App\Actions\SaveTask;
 use App\Actions\ToggleTaskCompletion;
+use App\Enums\PlanningDestination;
+use App\Exceptions\InvalidTaskMoveException;
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
 use App\Models\TodoList;
 use Illuminate\Http\JsonResponse;
@@ -159,20 +163,29 @@ class TaskController extends Controller
         return redirect($this->returnUrl($request, $task, $task->list->pageUrl()));
     }
 
-    public function plan(Request $request, MoveTask $move, Task $task): RedirectResponse
+    public function plan(Request $request, MoveTask $move, Task $task): RedirectResponse|JsonResponse
     {
         $this->authorizeTask($request, $task);
         $source = $task->list;
-        abort_if($task->parent_id || $task->isComplete(), 409);
-        $request->validate([
-            'destination' => ['required', 'string', Rule::in(MoveTask::destinations())],
+        $validated = $request->validate([
+            'destination' => ['required', 'string', Rule::enum(PlanningDestination::class)],
         ]);
-        $key = $request->input('destination');
-        abort_if($key === 'maybe' && $source->system_key !== 'today', 422);
-        $move($request->user(), $task, $key);
+        $destination = PlanningDestination::from($validated['destination']);
+        $fromToday = $source->isToday();
+        abort_if($destination === PlanningDestination::Maybe && ! $fromToday, 422, 'Only Today tasks can switch to Maybe here.');
 
-        $label = $source->system_key === 'today' && in_array($key, ['today', 'maybe'], true)
-            ? ($task->maybe_on ? 'Maybe' : 'For sure')
+        try {
+            $task = $move($request->user(), $task, $destination);
+        } catch (TaskChangedException|TaskUnavailableException|InvalidTaskMoveException $error) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $error->getMessage()], 409);
+            }
+
+            return redirect($this->returnUrl($request, $task, $source->pageUrl()))->with('move_error', $error->getMessage());
+        }
+
+        $label = $fromToday && $destination->list() === PlanningDestination::Today
+            ? ($task->maybe_on ? $destination->label() : 'For sure')
             : $task->list->name;
 
         return redirect($this->returnUrl($request, $task, $source->pageUrl()))->with('moved_to', $label);

@@ -3,7 +3,7 @@
         @if (isset($project))
             @include('lists.project-header')
         @else
-            @if ($list->system_key === 'today')
+            @if ($list->isToday())
                 <p class="mb-1 text-sm text-stone-500">{{ now(\App\Models\Task::TIMEZONE)->format('l, j F') }}</p>
             @endif
             <h1 class="text-2xl font-semibold mb-6">{{ $list->name }}</h1>
@@ -12,7 +12,7 @@
             @endif
         @endif
 
-        @if (!isset($project) && $list->system_key === 'today')
+        @if (!isset($project) && $list->isToday())
             <section>
                 <h2 class="text-lg font-semibold mb-2">For sure</h2>
                 @include('lists.open-tasks', ['openTasks' => $openTasks->whereNull('maybe_on'), 'maybe' => false])

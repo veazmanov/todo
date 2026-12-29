@@ -145,6 +145,9 @@
                     </div>
                 </section>
             @endif
+            @if (session('move_error'))
+                <p role="alert" class="mx-auto max-w-2xl px-6 sm:px-10 mt-6 text-sm">{{ session('move_error') }}</p>
+            @endif
             {{ $slot }}
         </main>
     </div>

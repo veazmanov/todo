@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlanningDestination;
 use App\Models\User;
 
 test('the sidebar provisions a single protected Inbox without changing similarly named lists', function () {
@@ -51,7 +52,7 @@ test('capture validates notes and respects list ownership', function () {
 test('typing a title surfaces similar open tasks from any project', function () {
     $user = User::factory()->create();
     $project = $user->todoLists()->create(['name' => 'Garden']);
-    $user->planningList('this-week')->tasks()->create(['title' => 'Call the plant nursery', 'project_id' => $project->id]);
+    $user->planningList(PlanningDestination::ThisWeek)->tasks()->create(['title' => 'Call the plant nursery', 'project_id' => $project->id]);
     $user->inbox()->tasks()->create(['title' => 'Call mum about the summer']);
     $user->inbox()->tasks()->create(['title' => 'Phone nursery', 'completed_at' => now()]);
     User::factory()->create()->inbox()->tasks()->create(['title' => 'Nursery secret']);
@@ -64,9 +65,9 @@ test('typing a title surfaces similar open tasks from any project', function () 
 test('quick add keeps the chosen project selected for the next task', function () {
     $user = User::factory()->create();
     $project = $user->todoLists()->create(['name' => 'Garden']);
-    $this->actingAs($user)->post(route('tasks.store', $user->planningList('this-week')), ['title' => 'Prune', 'project_id' => $project->id])
+    $this->actingAs($user)->post(route('tasks.store', $user->planningList(PlanningDestination::ThisWeek)), ['title' => 'Prune', 'project_id' => $project->id])
         ->assertRedirect('/this-week');
     $response = $this->get('/this-week')->assertOk();
-    expect(str($response->getContent())->before('data-order="'.route('tasks.order', $user->planningList('this-week')))->toString())
+    expect(str($response->getContent())->before('data-order="'.route('tasks.order', $user->planningList(PlanningDestination::ThisWeek)))->toString())
         ->toMatch('/value="'.$project->id.'"\s+selected/');
 });

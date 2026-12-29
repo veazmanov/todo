@@ -2,13 +2,13 @@
 
 namespace App\Console\Terminal;
 
-use App\Models\TodoList;
+use App\Enums\PlanningDestination;
 
 final class KeyBindings
 {
-    public const VIEWS = ['t' => 'today', 'i' => 'inbox', 'p' => 'projects', 'w' => 'this-week'];
+    public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek];
 
-    public const MOVES = ['m' => 'maybe', 'W' => 'this-week', 'T' => 'today', 'I' => 'inbox'];
+    public const MOVES = ['m' => PlanningDestination::Maybe, 'W' => PlanningDestination::ThisWeek, 'T' => PlanningDestination::Today, 'I' => PlanningDestination::Inbox];
 
     public const NEXT = 'j';
 
@@ -64,12 +64,7 @@ final class KeyBindings
     {
         $labels = [];
         foreach ($bindings as $key => $target) {
-            $name = match ($target) {
-                'projects' => 'Projects',
-                'maybe' => 'Maybe',
-                'inbox' => $inProject ? 'Not planned' : 'Inbox',
-                default => TodoList::PLANNING[$target],
-            };
+            $name = $target === 'projects' ? 'Projects' : $target->label($inProject);
             $labels[] = "$key $name";
         }
 

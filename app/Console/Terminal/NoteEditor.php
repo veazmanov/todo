@@ -2,6 +2,8 @@
 
 namespace App\Console\Terminal;
 
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -41,7 +43,13 @@ class NoteEditor
                 try {
                     $this->board->saveNote($task, $index, preg_replace('/\n$/', '', $body));
                 } catch (RuntimeException|ValidationException $error) {
-                    $message = 'Unsaved draft: '.$file;
+                    $reason = match (true) {
+                        $error instanceof TaskChangedException => 'Task changed',
+                        $error instanceof TaskUnavailableException => 'Task or note unavailable',
+                        $error instanceof ValidationException => 'Invalid note',
+                        default => 'Save failed',
+                    };
+                    $message = "Draft: $file · $reason";
                     $file = null;
 
                     return $message;

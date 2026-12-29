@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PlanningDestination;
 use App\Models\Task;
 use App\Models\TodoList;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +48,7 @@ class TodoListController extends Controller
 
     public function planning(Request $request, string $period): View
     {
-        return $this->show($request, $request->user()->planningList($period));
+        return $this->show($request, $request->user()->planningList(PlanningDestination::from($period)));
     }
 
     public function show(Request $request, TodoList $list): View
@@ -63,7 +64,7 @@ class TodoListController extends Controller
         return view('lists.show', [
             'list' => $list,
             'projectOptions' => (clone $projects)->get(['id', 'name']),
-            'dashboard' => $list->system_key === 'today'
+            'dashboard' => $list->isToday()
                 ? $projects->where('is_active', true)->reorder('last_used_at', 'desc')->orderBy('position')->with(['openProjectTasks' => fn ($query) => $query->withExists('subtasks')->with('list')])->get()
                 : collect(),
             'openTasks' => $list->openTasks()->withProgress()->with(['list', 'project'])->get(),

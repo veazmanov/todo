@@ -6,6 +6,10 @@ use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\NoteEditor;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
+use App\Enums\PlanningDestination;
+use App\Exceptions\InvalidTaskMoveException;
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
 use App\Models\TodoList;
 use App\Models\User;
@@ -62,7 +66,7 @@ class Todo extends Command
         $renderer = new Renderer($this->terminal);
         $editor = new NoteEditor($board, $renderer);
         $message = '';
-        $list = $board->planning('today');
+        $list = $board->planning(PlanningDestination::Today);
         $cursor = 0;
         while (true) {
             $reading = true;
@@ -118,6 +122,8 @@ class Todo extends Command
                     }
                     break;
                 }
+            } catch (TaskChangedException|TaskUnavailableException|InvalidTaskMoveException $error) {
+                $message = $error->getMessage();
             } catch (ModelNotFoundException) {
                 $message = 'Task or project no longer available.';
                 $list = null;

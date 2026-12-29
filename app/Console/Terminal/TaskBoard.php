@@ -6,13 +6,14 @@ use App\Actions\CreateTask;
 use App\Actions\MoveTask;
 use App\Actions\SaveTask;
 use App\Actions\ToggleTaskCompletion;
+use App\Enums\PlanningDestination;
+use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
 use App\Models\TodoList;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use RuntimeException;
 
 class TaskBoard
 {
@@ -24,7 +25,7 @@ class TaskBoard
         private ToggleTaskCompletion $toggle = new ToggleTaskCompletion,
     ) {}
 
-    public function planning(string $key): TodoList
+    public function planning(PlanningDestination $key): TodoList
     {
         return $this->user->planningList($key);
     }
@@ -67,15 +68,11 @@ class TaskBoard
         $this->change($task, fn (Task $current) => ($this->save)($current, ['title' => $this->title($title)]));
     }
 
-    public function move(Task $task, string $destination): string
+    public function move(Task $task, PlanningDestination $destination): string
     {
-        $this->change($task, fn (Task $current) => ($this->move)($this->user, $current, $destination));
+        ($this->move)($this->user, $task, $destination);
 
-        return match ($destination) {
-            'maybe' => 'Maybe',
-            'inbox' => $task->project_id ? 'Not planned' : 'Inbox',
-            default => TodoList::PLANNING[$destination],
-        };
+        return $destination->label((bool) $task->project_id);
     }
 
     public function complete(Task $task): void
@@ -89,7 +86,7 @@ class TaskBoard
         $this->change($task, function (Task $current) use ($index, $body) {
             $entries = $current->noteEntries() ?: [['title' => 'Notes']];
             if (! isset($entries[$index])) {
-                throw new RuntimeException('Note missing.');
+                throw new TaskUnavailableException('Note is no longer available.');
             }
             $entries[$index]['body'] = $body;
             ($this->save)($current, ['note_entries' => $entries]);
@@ -98,13 +95,6 @@ class TaskBoard
 
     private function change(Task $shown, callable $save): void
     {
-        DB::transaction(function () use ($shown, $save) {
-            $current = $this->user->tasks()->whereNull('completed_at')->lockForUpdate()->findOrFail($shown->id);
-            // SQLite timestamps have second precision. Compare the actual fields too.
-            if (array_diff_assoc($current->getRawOriginal(), $shown->getRawOriginal() + ['laravel_through_key' => $this->user->id])) {
-                throw new RuntimeException('Task changed. Refresh and retry.');
-            }
-            $save($current);
-        });
+        DB::transaction(fn () => $save($shown->currentForUpdate($this->user)));
     }
 }

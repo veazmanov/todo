@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PlanningDestination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -61,12 +62,6 @@ class TodoList extends Model
         return $this->type === 'essay';
     }
 
-    public const PLANNING = [
-        'today' => 'Today',
-        'this-week' => 'This Week',
-        'inbox' => 'Inbox',
-    ];
-
     public function pageUrl(): string
     {
         return $this->system_key && ! $this->isInbox()
@@ -74,9 +69,14 @@ class TodoList extends Model
             : route('lists.show', $this);
     }
 
+    public function isToday(): bool
+    {
+        return $this->system_key === PlanningDestination::Today->value;
+    }
+
     public function isInbox(): bool
     {
-        return $this->system_key === 'inbox';
+        return $this->system_key === PlanningDestination::Inbox->value;
     }
 
     public function user(): BelongsTo
@@ -93,7 +93,7 @@ class TodoList extends Model
     public function positionForNewTask(): int
     {
         $tasks = Task::withTrashed()->where('todo_list_id', $this->id)->whereNull('parent_id');
-        if ($this->system_key !== 'this-week') {
+        if ($this->system_key !== PlanningDestination::ThisWeek->value) {
             return ($tasks->max('position') ?? -1) + 1;
         }
         // Via the base query, so making room does not count as editing the tasks.
@@ -152,7 +152,7 @@ class TodoList extends Model
 
     public function urgency(Task $task): string
     {
-        return $task->blocked ? 'Blocked' : (self::PLANNING[$task->list->system_key ?? ''] ?? 'Not planned');
+        return $task->blocked ? 'Blocked' : (PlanningDestination::tryFrom($task->list->system_key ?? '')?->label() ?? 'Not planned');
     }
 
     public function completedTasks(): HasMany

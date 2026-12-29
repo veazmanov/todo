@@ -2,36 +2,34 @@
 
 namespace App\Actions;
 
+use App\Enums\PlanningDestination;
+use App\Exceptions\InvalidTaskMoveException;
 use App\Models\Task;
-use App\Models\TodoList;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 class MoveTask
 {
-    public static function destinations(): array
+    public function __invoke(User $user, Task $shown, PlanningDestination $destination): Task
     {
-        return [...array_keys(TodoList::PLANNING), 'maybe'];
-    }
-
-    public function __invoke(User $user, Task $task, string $destination): void
-    {
-        if ($task->list->user_id !== $user->id || $task->parent_id || $task->isComplete() || ! in_array($destination, self::destinations(), true)) {
-            throw new RuntimeException('Invalid task move.');
-        }
-
-        DB::transaction(function () use ($user, $task, $destination) {
-            $key = $destination === 'maybe' ? 'today' : $destination;
-            if ($task->list->system_key !== $key) {
-                $task->moveTo($user->planningList($key), $task->project);
+        return DB::transaction(function () use ($user, $shown, $destination) {
+            $task = $shown->currentForUpdate($user);
+            if ($task->parent_id) {
+                throw new InvalidTaskMoveException('Move the parent task to move its subtasks.');
             }
-            if ($key === 'today') {
-                $task->maybe_on = $destination === 'maybe' ? Task::today() : null;
+
+            $list = $destination->list();
+            if ($task->list->system_key !== $list->value) {
+                $task->moveTo($user->planningList($list), $task->project);
+            }
+            if ($list === PlanningDestination::Today) {
+                $task->maybe_on = $destination === PlanningDestination::Maybe ? Task::today() : null;
                 if ($task->isDirty('maybe_on')) {
                     $task->save();
                 }
             }
+
+            return $task;
         });
     }
 }

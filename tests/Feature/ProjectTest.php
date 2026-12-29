@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlanningDestination;
 use App\Models\Task;
 use App\Models\TodoList;
 use App\Models\User;
@@ -49,9 +50,9 @@ test('a project lists planned tasks first, then manual order, with blocked tasks
     $make($project, 'Stuck', 0, ['blocked' => true]);
     $later = $make($project, 'Later', 1);
     $sooner = $make($project, 'Sooner', 2);
-    $make($user->planningList('this-week'), 'Week job', 0);
-    $today = $make($user->planningList('today'), 'Now job', 5);
-    $user->planningList('today')->tasks()->create(['title' => 'Unrelated']);
+    $make($user->planningList(PlanningDestination::ThisWeek), 'Week job', 0);
+    $today = $make($user->planningList(PlanningDestination::Today), 'Now job', 5);
+    $user->planningList(PlanningDestination::Today)->tasks()->create(['title' => 'Unrelated']);
 
     $titles = fn () => $this->get($project->pageUrl())->assertOk()->viewData('openTasks')->pluck('title')->all();
     $this->actingAs($user);
@@ -83,7 +84,7 @@ test('one pinned next step replaces the last and clears when done', function () 
 test('a task keeps its project while planned and returns to it when unplanned', function () {
     $user = User::factory()->create();
     $project = $user->todoLists()->create(['name' => 'Garden']);
-    $week = $user->planningList('this-week');
+    $week = $user->planningList(PlanningDestination::ThisWeek);
     $task = $week->tasks()->create(['title' => 'Buy soil']);
     $child = $week->tasks()->create(['title' => 'Measure bed', 'parent_id' => $task->id]);
 
@@ -108,7 +109,7 @@ test('new tasks can be captured into a project with or without a plan', function
     $project = $user->todoLists()->create(['name' => 'Garden']);
     $this->actingAs($user);
     foreach (['today', 'inbox'] as $key) {
-        $this->postJson(route('tasks.store', $user->planningList($key)), ['title' => $key, 'project_id' => $project->id])->assertCreated();
+        $this->postJson(route('tasks.store', $user->planningList(PlanningDestination::from($key))), ['title' => $key, 'project_id' => $project->id])->assertCreated();
     }
     expect($project->openProjectTasks()->count())->toBe(2)->and($user->inbox()->tasks()->count())->toBe(0);
 });
@@ -116,7 +117,7 @@ test('new tasks can be captured into a project with or without a plan', function
 test('an unfinished Maybe returns to its project instead of the Inbox', function () {
     $user = User::factory()->create();
     $project = $user->todoLists()->create(['name' => 'Garden']);
-    $task = $user->planningList('today')->tasks()->create(['title' => 'Prune', 'project_id' => $project->id]);
+    $task = $user->planningList(PlanningDestination::Today)->tasks()->create(['title' => 'Prune', 'project_id' => $project->id]);
     $task->forceFill(['maybe_on' => Task::today()])->save();
     $this->travel(1)->day();
     $this->artisan('tasks:return-maybes')->assertSuccessful();
@@ -126,7 +127,7 @@ test('an unfinished Maybe returns to its project instead of the Inbox', function
 test('finished projects show in Done and deleting one removes its planned tasks', function () {
     $user = User::factory()->create();
     $project = $user->todoLists()->create(['name' => 'Garden']);
-    $task = $user->planningList('today')->tasks()->create(['title' => 'Prune', 'project_id' => $project->id]);
+    $task = $user->planningList(PlanningDestination::Today)->tasks()->create(['title' => 'Prune', 'project_id' => $project->id]);
     $this->actingAs($user)->patch(route('lists.finish', $project))->assertRedirect($project->pageUrl());
     $this->get('/done/today')->assertSeeInOrder(['Finished projects', 'Garden']);
     $this->delete(route('lists.destroy', $project))->assertRedirect('/today');
@@ -147,7 +148,7 @@ test('projects of other users cannot be used, finished or edited', function () {
 
 test('the merge migration keeps every existing task and note', function () {
     $user = User::factory()->create();
-    $today = $user->planningList('today');
+    $today = $user->planningList(PlanningDestination::Today);
     $someday = $user->todoLists()->create(['name' => 'Someday', 'system_key' => 'someday']);
     $area = $user->todoLists()->create(['name' => 'Work']);
     $migration = require database_path('migrations/2026_12_27_000000_merge_projects_into_lists.php');
@@ -206,7 +207,7 @@ test('Today lists the most recently opened or worked in project first', function
     $user = User::factory()->create();
     foreach (['Attic', 'Garden', 'Website'] as $position => $name) {
         $projects[$name] = $user->todoLists()->create(compact('name', 'position'));
-        $tasks[$name] = $user->planningList('today')->tasks()
+        $tasks[$name] = $user->planningList(PlanningDestination::Today)->tasks()
             ->create(['title' => "Plan $name", 'project_id' => $projects[$name]->id, 'position' => $position]);
     }
     $order = fn () => $this->get('/today')->assertOk()->viewData('dashboard')->pluck('name')->all();
@@ -226,7 +227,7 @@ test('Today lists the most recently opened or worked in project first', function
     expect($order())->toBe(['Attic', 'Website', 'Garden']);
 
     $this->travel(1)->minute();
-    $this->patchJson(route('tasks.order', $user->planningList('today')), ['ids' => [$tasks['Garden']->id, $tasks['Attic']->id]])->assertNoContent();
+    $this->patchJson(route('tasks.order', $user->planningList(PlanningDestination::Today)), ['ids' => [$tasks['Garden']->id, $tasks['Attic']->id]])->assertNoContent();
     expect($order())->toBe(['Attic', 'Website', 'Garden']);
 
     $this->delete(route('tasks.destroy', $tasks['Garden']));
@@ -236,7 +237,7 @@ test('Today lists the most recently opened or worked in project first', function
 test('the midnight cleanup does not count as working in a project', function () {
     $user = User::factory()->create();
     $project = $user->todoLists()->create(['name' => 'Garden']);
-    $task = $user->planningList('today')->tasks()->create(['title' => 'Prune', 'project_id' => $project->id]);
+    $task = $user->planningList(PlanningDestination::Today)->tasks()->create(['title' => 'Prune', 'project_id' => $project->id]);
     $task->forceFill(['maybe_on' => Task::today()])->save();
     $this->travel(1)->day();
     $this->artisan('tasks:return-maybes')->assertSuccessful();

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PlanningDestination;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -37,12 +38,14 @@ class User extends Authenticatable
 
     public function inbox(): TodoList
     {
-        return $this->planningList('inbox');
+        return $this->planningList(PlanningDestination::Inbox);
     }
 
-    public function planningList(string $key): TodoList
+    public function planningList(PlanningDestination $destination): TodoList
     {
-        return $this->todoLists()->firstOrCreate(['system_key' => $key], ['name' => TodoList::PLANNING[$key]]);
+        $list = $destination->list();
+
+        return $this->todoLists()->firstOrCreate(['system_key' => $list->value], ['name' => $list->label()]);
     }
 
     public function todoLists(): HasMany

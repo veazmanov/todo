@@ -19,14 +19,14 @@
             @method('PATCH')
             @include('lists.return-to')
             <p class="text-xs text-stone-500 px-3 py-1">Move to</p>
-            @if ($task->list->system_key === 'today')
+            @if ($task->list->isToday())
                 <button name="destination" data-switch-section value="{{ $task->maybe_on ? 'today' : 'maybe' }}"
                     class="block w-full text-left text-sm rounded-md px-3 py-2 hover:bg-stone-100">{{ $task->maybe_on ? 'For sure' : 'Maybe' }}</button>
             @endif
-            @foreach (\App\Models\TodoList::PLANNING as $key => $label)
-                @continue($key === $task->list->system_key || ($key === 'inbox' && ! $task->list->system_key))
-                <button name="destination" value="{{ $key }}"
-                    class="block w-full text-left text-sm rounded-md px-3 py-2 hover:bg-stone-100">{{ $key === 'inbox' && $task->project_id ? 'Not planned' : $label }}</button>
+            @foreach (\App\Enums\PlanningDestination::lists() as $destination)
+                @continue($destination->value === $task->list->system_key || ($destination === \App\Enums\PlanningDestination::Inbox && ! $task->list->system_key))
+                <button name="destination" value="{{ $destination->value }}"
+                    class="block w-full text-left text-sm rounded-md px-3 py-2 hover:bg-stone-100">{{ $destination->label((bool) $task->project_id) }}</button>
             @endforeach
         </form>
         @if (isset($projectOptions) && $projectOptions->isNotEmpty())

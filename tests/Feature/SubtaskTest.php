@@ -1,10 +1,11 @@
 <?php
 
+use App\Enums\PlanningDestination;
 use App\Models\User;
 
 test('ordinary tasks support nested subtasks, progress, ordering and planning moves', function () {
     $user = User::factory()->create();
-    $list = $user->planningList('today');
+    $list = $user->planningList(PlanningDestination::Today);
     $this->actingAs($user)->postJson(route('tasks.store', $list), [
         'title' => 'Trip', 'new_subtasks' => ['Pack', 'Check in'],
     ])->assertCreated();
@@ -23,10 +24,10 @@ test('ordinary tasks support nested subtasks, progress, ordering and planning mo
     expect($pack->fresh()->isComplete())->toBeFalse();
     $this->patch(route('tasks.toggle', $parent));
     $this->patch(route('tasks.plan', $parent), ['destination' => 'this-week'])->assertRedirect('/today');
-    expect($list->tasks()->count())->toBe(0)->and($user->planningList('this-week')->tasks()->count())->toBe(5);
+    expect($list->tasks()->count())->toBe(0)->and($user->planningList(PlanningDestination::ThisWeek)->tasks()->count())->toBe(5);
     $this->deleteJson(route('tasks.destroy', $parent))->assertUnprocessable();
     $this->delete(route('tasks.destroy', $parent), ['confirm_project' => 1])->assertRedirect('/this-week');
-    expect($user->planningList('this-week')->tasks()->count())->toBe(0);
+    expect($user->planningList(PlanningDestination::ThisWeek)->tasks()->count())->toBe(0);
 });
 
 test('subtask creation validates all titles before saving and respects ownership', function () {

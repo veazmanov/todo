@@ -20,7 +20,7 @@ class CreateTask
                 'parent_id' => $parent?->id,
                 'project_id' => $parent ? $parent->project_id : $project?->id,
             ]);
-            if (! $parent && $list->system_key === 'today' && $maybe) {
+            if (! $parent && $list->isToday() && $maybe) {
                 $task->maybe_on = Task::today();
             }
 

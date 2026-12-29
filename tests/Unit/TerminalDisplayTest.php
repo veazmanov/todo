@@ -2,12 +2,13 @@
 
 use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\Renderer;
+use App\Enums\PlanningDestination;
 use Laravel\Prompts\Terminal;
 
 test('navigation and move shortcuts remain distinct and show the selected task context', function () {
     expect(array_intersect_key(KeyBindings::VIEWS, KeyBindings::MOVES))->toBeEmpty()
-        ->and(KeyBindings::VIEWS['w'])->toBe('this-week')
-        ->and(KeyBindings::MOVES['W'])->toBe('this-week')
+        ->and(KeyBindings::VIEWS['w'])->toBe(PlanningDestination::ThisWeek)
+        ->and(KeyBindings::MOVES['W'])->toBe(PlanningDestination::ThisWeek)
         ->and(KeyBindings::navigation())->toContain('w This Week', 'p Projects', 'q Quit')
         ->and(KeyBindings::moves(false))->toContain('W This Week', 'I Inbox', 'm Maybe')
         ->and(KeyBindings::moves(true))->toContain('I Not planned')
