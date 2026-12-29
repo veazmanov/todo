@@ -248,7 +248,7 @@ document.querySelectorAll('[data-order]').forEach(container => {
                 payload.moved_id = Number(item.dataset.id);
                 const action = item.querySelector('[data-switch-section]');
                 action.value = container.dataset.todaySection;
-                action.textContent = action.value === 'maybe' ? 'Maybe' : 'For sure';
+                action.textContent = action.value === 'maybe' ? 'If time permits' : 'For sure';
             }
             groups.forEach(group => Sortable.get(group).option('disabled', true));
             try {

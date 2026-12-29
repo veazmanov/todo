@@ -172,7 +172,7 @@ class TaskController extends Controller
         ]);
         $destination = PlanningDestination::from($validated['destination']);
         $fromToday = $source->isToday();
-        abort_if($destination === PlanningDestination::Maybe && ! $fromToday, 422, 'Only Today tasks can switch to Maybe here.');
+        abort_if($destination === PlanningDestination::Maybe && ! $fromToday, 422, 'Only Today tasks can switch to If time permits here.');
 
         try {
             $task = $move($request->user(), $task, $destination);
@@ -195,7 +195,7 @@ class TaskController extends Controller
     {
         $this->authorizeTask($request, $task);
 
-        $before = $task->only(['maybe_on', 'is_next_step', 'blocked', 'blocked_reason', 'follow_up_on', 'completed_at']);
+        $before = $task->completionState();
         $toggle($task);
         if ($task->isComplete()) {
             $this->offerUndo($request, $task, 'Completed', $before);
@@ -211,8 +211,8 @@ class TaskController extends Controller
         if ($task->subtasks()->exists()) {
             $request->validate(['confirm_project' => ['accepted']]);
         }
-        $task->dismiss();
-        $this->offerUndo($request, $task, 'Dismissed');
+        $descendants = $task->dismiss();
+        $this->offerUndo($request, $task, 'Dismissed', descendants: $descendants);
 
         return redirect($this->returnUrl($request, $task));
     }
@@ -229,25 +229,22 @@ class TaskController extends Controller
         if ($task->trashed()) {
             // A subtask cannot come back into a parent that is gone.
             abort_if($task->parent_id && ! $task->parent, 409, 'This can no longer be undone.');
-            $task->undismiss();
+            $task->undismiss($undo['descendants'] ?? null);
         } elseif ($undo['before']) {
-            $before = $undo['before'];
-            if ($before['is_next_step'] && Task::where('project_id', $task->project_id)->where('is_next_step', true)->exists()) {
-                $before['is_next_step'] = false;
-            }
-            $task->forceFill($before)->save();
+            $task->restoreCompletion($undo['before']);
         }
 
         return redirect($undo['return_to']);
     }
 
     /** @param array<string, mixed>|null $before */
-    private function offerUndo(Request $request, Task $task, string $action, ?array $before = null): void
+    private function offerUndo(Request $request, Task $task, string $action, ?array $before = null, ?array $descendants = null): void
     {
         $request->session()->put('undo', [
             'id' => (string) Str::uuid(),
             'task_id' => $task->id,
             'before' => $before,
+            'descendants' => $descendants,
             'return_to' => $this->returnUrl($request, $task),
         ]);
         $request->session()->flash('undo_message', "{$action} “{$task->title}”");

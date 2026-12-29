@@ -7,6 +7,7 @@ enum PlanningDestination: string
     case Today = 'today';
     case ThisWeek = 'this-week';
     case Inbox = 'inbox';
+    case Someday = 'someday';
     case Maybe = 'maybe';
 
     public function label(bool $inProject = false): string
@@ -15,7 +16,8 @@ enum PlanningDestination: string
             self::Today => 'Today',
             self::ThisWeek => 'This Week',
             self::Inbox => $inProject ? 'Not planned' : 'Inbox',
-            self::Maybe => 'Maybe',
+            self::Someday => 'Someday/Maybe',
+            self::Maybe => 'If time permits',
         };
     }
 
@@ -28,6 +30,6 @@ enum PlanningDestination: string
     /** @return list<self> */
     public static function lists(): array
     {
-        return [self::Today, self::ThisWeek, self::Inbox];
+        return [self::Today, self::ThisWeek, self::Inbox, self::Someday];
     }
 }

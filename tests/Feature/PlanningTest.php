@@ -40,7 +40,7 @@ test('one click moves a project without duplicating it or dropping its children'
         ->and($today->tasks()->count())->toBe(0);
     $this->patch(route('tasks.plan', $project), ['destination' => 'today'])->assertRedirect($target->pageUrl());
     expect($today->tasks()->count())->toBe(2);
-})->with(['this-week', 'inbox']);
+})->with(['this-week', 'inbox', 'someday']);
 
 test('invalid destinations and individual nested moves are rejected', function () {
     $user = User::factory()->create();
@@ -66,7 +66,7 @@ test('only unfinished Maybe tasks and their children return to Inbox at Amsterda
     $this->patch(route('tasks.plan', $sure), ['destination' => 'today'])->assertRedirect();
     $this->patch(route('tasks.plan', $done), ['destination' => 'maybe'])->assertRedirect();
     $this->patch(route('tasks.toggle', $done))->assertRedirect();
-    $this->get('/today')->assertSeeInOrder(['>For sure</h2>', 'Committed', '>Maybe</h2>', 'Optional'], false);
+    $this->get('/today')->assertSeeInOrder(['>For sure</h2>', 'Committed', '>If time permits</h2>', 'Optional'], false);
     $this->patchJson(route('tasks.order', [$today, 'maybe' => 1]), ['ids' => [$maybe->id]])->assertNoContent();
     $this->artisan('tasks:return-maybes')->assertSuccessful();
     expect($maybe->fresh()->todo_list_id)->toBe($today->id);
@@ -95,7 +95,7 @@ test('dragging between Today sections saves the drop position and works with an 
     }
     $this->patchJson($maybe, ['moved_id' => $middle->id, 'ids' => [$first->id, $middle->id, $last->id]])->assertNoContent();
     expect($middle->fresh()->maybe_on)->toBe(Task::today());
-    $this->get('/today')->assertSeeInOrder(['>Maybe</h2>', 'value="First"', 'value="Middle"', 'value="Last"'], false);
+    $this->get('/today')->assertSeeInOrder(['>If time permits</h2>', 'value="First"', 'value="Middle"', 'value="Last"'], false);
     $this->patchJson(route('tasks.order', $today), ['moved_id' => $middle->id, 'ids' => [$middle->id]])->assertNoContent();
     expect($middle->fresh()->maybe_on)->toBeNull();
 });
@@ -178,9 +178,7 @@ test('Someday merges into each owner’s inbox without losing history or changin
         ->and($deleted->refresh()->todo_list_id)->toBe($inbox->id)
         ->and($deleted->trashed())->toBeTrue()
         ->and($other->inbox()->id)->toBe($only->id);
-    $this->actingAs($user)->get('/someday')->assertRedirect($inbox->pageUrl());
-    $this->get('/today')->assertDontSee('Someday');
-    $this->patchJson(route('tasks.plan', $parent), ['destination' => 'someday'])->assertUnprocessable();
+    expect($user->todoLists()->where('system_key', 'someday')->exists())->toBeFalse();
 });
 
 test('a completed task cannot be moved and the browser explains why', function () {
@@ -194,4 +192,30 @@ test('a completed task cannot be moved and the browser explains why', function (
     $this->get($list->pageUrl())->assertSee('Task already completed. Reopen it before making changes.');
     expect($task->refresh()->todo_list_id)->toBe($list->id);
     $this->actingAs(User::factory()->create())->patchJson($url, ['destination' => 'today'])->assertNotFound();
+});
+
+test('Someday/Maybe is separate from Inbox and survives the overnight rollover', function () {
+    $user = User::factory()->create();
+    $inbox = $user->inbox();
+    $task = $inbox->tasks()->create(['title' => 'Park this']);
+    $inbox->tasks()->create(['title' => 'Still unprocessed']);
+    $this->actingAs($user)->get('/someday')->assertOk()->assertSee('Someday/Maybe')->assertDontSee('Park this');
+    $this->patch(route('tasks.plan', $task), ['destination' => 'someday'])->assertSessionHas('moved_to', 'Someday/Maybe');
+    $this->travel(2)->days();
+    $this->artisan('tasks:return-maybes')->assertSuccessful();
+    $this->get('/someday')->assertSee('Park this')->assertDontSee('Still unprocessed');
+    $this->get($inbox->pageUrl())->assertSee('Still unprocessed')->assertDontSee('Park this');
+    $this->get('/today')->assertSee('If time permits')->assertDontSee('Park this');
+    $this->patch(route('tasks.plan', $task), ['destination' => 'inbox'])->assertRedirect('/someday');
+    expect($task->refresh()->todo_list_id)->toBe($inbox->id);
+});
+
+test('Someday project tasks remain visible without becoming automatic next steps', function () {
+    $user = User::factory()->create();
+    $project = $user->todoLists()->create(['name' => 'Garden']);
+    $task = $project->tasks()->create(['title' => 'Build a greenhouse']);
+    $this->actingAs($user)->patch(route('tasks.plan', $task), ['destination' => 'someday'])->assertRedirect();
+    expect($project->nextStep())->toBeNull()
+        ->and($project->urgency($task->refresh()))->toBe('Someday/Maybe');
+    $this->get($project->pageUrl())->assertSee('Build a greenhouse');
 });

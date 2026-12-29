@@ -150,24 +150,41 @@ class Task extends Model
         });
     }
 
-    /** Dismiss this task and everything under it, so it can still be restored. */
-    public function dismiss(): void
+    public function completionState(): array
     {
-        DB::transaction(function () {
+        return $this->only(['maybe_on', 'is_next_step', 'blocked', 'blocked_reason', 'follow_up_on', 'completed_at']);
+    }
+
+    public function restoreCompletion(array $before): void
+    {
+        if ($before['is_next_step'] && self::where('project_id', $this->project_id)->where('is_next_step', true)->exists()) {
+            $before['is_next_step'] = false;
+        }
+        $this->forceFill($before)->save();
+    }
+
+    /** Dismiss this task and everything under it, so it can still be restored. */
+    public function dismiss(): array
+    {
+        return DB::transaction(function () {
+            $dismissed = [];
             $this->delete();
             $parents = [$this->id];
             while ($parents) {
                 $children = self::whereIn('parent_id', $parents);
                 $parents = (clone $children)->pluck('id')->all();
                 $children->update(['deleted_at' => $this->deleted_at]);
+                array_push($dismissed, ...$parents);
             }
+
+            return $dismissed;
         });
     }
 
     /** Bring back this task with the subtasks that were dismissed along with it. */
-    public function undismiss(): void
+    public function undismiss(?array $descendants = null): void
     {
-        DB::transaction(function () {
+        DB::transaction(function () use ($descendants) {
             $dismissedAt = $this->deleted_at;
             if ($this->is_next_step && self::where('project_id', $this->project_id)->where('is_next_step', true)->exists()) {
                 $this->is_next_step = false;
@@ -176,6 +193,10 @@ class Task extends Model
             $parents = [$this->id];
             while ($parents) {
                 $children = self::onlyTrashed()->whereIn('parent_id', $parents)->where('deleted_at', $dismissedAt);
+                // Separate dismissals can share a second in SQLite.
+                if ($descendants !== null) {
+                    $children->whereIntegerInRaw('id', $descendants);
+                }
                 $parents = (clone $children)->pluck('id')->all();
                 self::onlyTrashed()->whereIn('id', $parents)->update(['deleted_at' => null]);
             }

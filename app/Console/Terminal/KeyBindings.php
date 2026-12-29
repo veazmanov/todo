@@ -6,9 +6,9 @@ use App\Enums\PlanningDestination;
 
 final class KeyBindings
 {
-    public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek, 'd' => 'ideas'];
+    public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek, 's' => PlanningDestination::Someday, 'd' => 'ideas'];
 
-    public const MOVES = ['m' => PlanningDestination::Maybe, 'W' => PlanningDestination::ThisWeek, 'T' => PlanningDestination::Today, 'I' => PlanningDestination::Inbox];
+    public const MOVES = ['m' => PlanningDestination::Maybe, 'W' => PlanningDestination::ThisWeek, 'T' => PlanningDestination::Today, 'I' => PlanningDestination::Inbox, 'S' => PlanningDestination::Someday];
 
     public const SEARCH = '/';
 
@@ -37,6 +37,10 @@ final class KeyBindings
     public const NOTES = 'n';
 
     public const COMPLETE = 'x';
+
+    public const DISMISS = 'D';
+
+    public const UNDO = 'u';
 
     public const REFRESH = 'r';
 
@@ -69,21 +73,21 @@ final class KeyBindings
         $labels[] = self::REFRESH.' Refresh';
         $labels[] = self::QUIT.' Quit';
 
-        return ' '.implode('  ', $labels);
+        return implode(' ', $labels);
     }
 
     public static function actions(bool $projects): string
     {
         $select = ' '.self::NEXT.'/'.self::PREVIOUS.' Select   ';
 
-        return $select.($projects ? self::OPEN.' Open project' : implode('   ', [
-            self::ADD.' Add', self::RENAME.' Rename', self::NOTES.' Notes (Vim)', self::COMPLETE.' Complete',
+        return $select.($projects ? self::OPEN.' Open project   '.self::UNDO.' Undo' : implode('  ', [
+            self::ADD.' Add', self::RENAME.' Rename', self::NOTES.' Notes (Vim)', self::COMPLETE.' Complete', self::DISMISS.' Dismiss', self::UNDO.' Undo',
         ]));
     }
 
     public static function moves(bool $inProject): string
     {
-        return ' Move   '.implode('  ', self::labels(self::MOVES, $inProject));
+        return ' Move  '.implode(' ', self::labels(self::MOVES, $inProject));
     }
 
     private static function labels(array $bindings, bool $inProject = false): array

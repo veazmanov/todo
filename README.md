@@ -109,13 +109,16 @@ Copy bin/todo-remote to a directory on PATH on the Mac or Fedora host with
 a working `ssh hetzner` alias. On the application server the launcher runs
 directly. The launcher sends log output to stderr. No local database is needed.
 
-Use t for Today, i for Inbox, p for Projects and w for This Week.
-Move the selected task with m (Maybe today), T (Today for sure), W (This Week)
-or I (Inbox, or Not planned within its project). Subtasks move with it.
+Use t for Today, i for Inbox, p for Projects, w for This Week and s for Someday/Maybe.
+Move the selected task with m (If time permits today), T (Today for sure), W (This Week), S (Someday/Maybe)
+or I (Inbox, or Not planned within its project). Subtasks move with it. Someday/Maybe holds postponed tasks indefinitely. Unfinished optional Today tasks return to Inbox or their project at Amsterdam midnight.
 
 Use j/k to navigate, Enter to open
 a project, a to add, e to rename, n to edit a note in remote Vim, x to complete,
-r to refresh and q to exit. Completion is immediate. The task list refreshes
+D to dismiss, r to refresh and q to exit. Dismissed tasks stay out of Done
+and are purged after 30 days. Dismissal asks for confirmation for tasks with
+subtasks. Press u once to undo the most recent completion or dismissal in this
+terminal session, even from an empty task list. Closing the TUI ends undo history. The task list refreshes
 after writes and view changes. Use :wq to save or :q! to cancel. A failed
 note save leaves a private temporary draft on the server for recovery.
 

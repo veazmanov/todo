@@ -101,6 +101,12 @@ class Todo extends Command
                         $cursor = 0;
                     } elseif ($ideaScreen) {
                         $message = $ideaScreen->handle($key, $row, $cursor);
+                    } elseif ($key === KeyBindings::UNDO) {
+                        $restored = $board->undo();
+                        $message = $restored ? 'Restored '.$restored->title : 'Nothing to undo.';
+                        if ($restored && $list) {
+                            $selected = $restored->id;
+                        }
                     } elseif ($row instanceof TodoList && $key === KeyBindings::OPEN) {
                         $list = $row;
                         $cursor = 0;
@@ -113,6 +119,14 @@ class Todo extends Command
                         $target = $board->move($row, KeyBindings::MOVES[$key]);
                         $message = "Moved to $target · $row->title";
                         $selected = $row->id;
+                    } elseif ($row instanceof Task && $key === KeyBindings::DISMISS) {
+                        if ($row->subtasks_exists && $renderer->ask('Dismiss task and all subtasks?', 'y confirms') !== 'y') {
+                            $message = 'Dismissal cancelled.';
+
+                            continue;
+                        }
+                        $board->dismiss($row, confirmed: (bool) $row->subtasks_exists);
+                        $message = 'Dismissed '.$row->title;
                     } elseif ($row instanceof Task && $key === KeyBindings::COMPLETE) {
                         $board->complete($row);
                         $message = 'Completed '.$row->title;

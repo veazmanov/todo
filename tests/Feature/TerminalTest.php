@@ -59,7 +59,7 @@ test('terminal moves keep project subtrees together and distinguish Maybe from T
     $task = $board->rows($project)->sole();
     $child = $project->tasks()->create(['title' => 'Outline', 'parent_id' => $task->id]);
 
-    foreach (['maybe', 'today', 'maybe', 'this-week', 'inbox'] as $key) {
+    foreach (['maybe', 'today', 'maybe', 'someday', 'this-week', 'inbox'] as $key) {
         $board->move($task, PlanningDestination::from($key));
         $target = $key === 'inbox' ? $project : $board->planning(PlanningDestination::from($key));
         $task = $board->rows($target)->sole();
@@ -133,4 +133,54 @@ test('Maybe always resolves to Today and never creates another list', function (
     expect($maybe->isToday())->toBeTrue()
         ->and($maybe->id)->toBe($board->planning(PlanningDestination::Today)->id)
         ->and($user->todoLists()->count())->toBe(1);
+});
+
+test('terminal undo restores only the dismissed subtree even within the same second', function () {
+    $this->freezeTime();
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $list = $user->inbox();
+    $board->add($list, 'Pack');
+    $parent = $board->rows($list)->sole();
+    $old = $list->tasks()->create(['title' => 'Old', 'parent_id' => $parent->id]);
+    $old->dismiss();
+    $child = $list->tasks()->create(['title' => 'Clothes', 'parent_id' => $parent->id]);
+    $leaf = $list->tasks()->create(['title' => 'Socks', 'parent_id' => $child->id]);
+    expect(fn () => $board->dismiss($parent))->toThrow(TaskChangedException::class);
+    $board->dismiss($board->rows($list)->sole(), confirmed: true);
+    expect($board->rows($list))->toBeEmpty()
+        ->and($list->completedTasks()->count())->toBe(0)
+        ->and($leaf->refresh()->trashed())->toBeTrue()
+        ->and($board->undo()->id)->toBe($parent->id)
+        ->and($board->undo())->toBeNull()
+        ->and($old->refresh()->trashed())->toBeTrue()
+        ->and($list->tasks()->count())->toBe(3);
+});
+
+test('terminal undo is session scoped and restores only the latest action with its planning state', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $list = $user->planningList(PlanningDestination::Today);
+    $board->add($list, 'Moot');
+    $board->dismiss($board->rows($list)->sole());
+    $task = $list->tasks()->create(['title' => 'Later', 'blocked' => true, 'blocked_reason' => 'Pending']);
+    $task->forceFill(['maybe_on' => Task::today()])->save();
+    $board->complete($board->rows($list)->sole());
+    expect((new TaskBoard($user))->undo())->toBeNull()
+        ->and($board->undo()->blocked_reason)->toBe('Pending')
+        ->and($board->rows($list)->sole()->maybe_on)->toBe(Task::today())
+        ->and($board->undo())->toBeNull();
+});
+
+test('terminal undo refuses changed tasks and foreign dismissals', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $board->add($user->inbox(), 'Original');
+    $task = $board->rows($user->inbox())->sole();
+    $other = new TaskBoard(User::factory()->create());
+    expect(fn () => $other->dismiss($task))->toThrow(TaskUnavailableException::class);
+    $board->complete($task);
+    $task->fresh()->update(['title' => 'Changed']);
+    expect(fn () => $board->undo())->toThrow(TaskChangedException::class);
+    expect($task->refresh()->isComplete())->toBeTrue();
 });

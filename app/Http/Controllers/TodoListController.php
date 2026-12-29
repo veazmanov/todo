@@ -41,11 +41,6 @@ class TodoListController extends Controller
         ]);
     }
 
-    public function legacySomeday(Request $request): RedirectResponse
-    {
-        return redirect($request->user()->inbox()->pageUrl());
-    }
-
     public function planning(Request $request, string $period): View
     {
         return $this->show($request, $request->user()->planningList(PlanningDestination::from($period)));
@@ -148,7 +143,7 @@ class TodoListController extends Controller
         abort_if($list->system_key !== null, 403);
 
         DB::transaction(function () use ($list) {
-            // Includes tasks currently planned in Today or This Week.
+            // Includes tasks currently planned in Today, This Week or Someday/Maybe.
             Task::withTrashed()->where('project_id', $list->id)->forceDelete();
             $list->delete();
         });

@@ -7,6 +7,7 @@ use App\Actions\MoveTask;
 use App\Actions\SaveTask;
 use App\Actions\ToggleTaskCompletion;
 use App\Enums\PlanningDestination;
+use App\Exceptions\TaskChangedException;
 use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
 use App\Models\TodoList;
@@ -17,6 +18,9 @@ use Illuminate\Support\Facades\Validator;
 
 class TaskBoard
 {
+    /** @var array{after: Task, before: ?array, descendants: list<int>}|null */
+    private ?array $undo = null;
+
     public function __construct(
         private User $user,
         private CreateTask $create = new CreateTask,
@@ -77,7 +81,59 @@ class TaskBoard
 
     public function complete(Task $task): void
     {
-        $this->change($task, $this->toggle);
+        $this->remember($task, dismiss: false);
+    }
+
+    public function dismiss(Task $task, bool $confirmed = false): void
+    {
+        $this->remember($task, dismiss: true, confirmed: $confirmed);
+    }
+
+    private function remember(Task $shown, bool $dismiss, bool $confirmed = false): void
+    {
+        $this->undo = DB::transaction(function () use ($shown, $dismiss, $confirmed) {
+            $task = $shown->currentForUpdate($this->user);
+            $before = null;
+            $descendants = [];
+            if ($dismiss) {
+                if (! $confirmed && $task->subtasks()->exists()) {
+                    throw new TaskChangedException('Task has subtasks. Review and confirm dismissal.');
+                }
+                $descendants = $task->dismiss();
+            } else {
+                $before = $task->completionState();
+                ($this->toggle)($task);
+            }
+
+            return ['after' => $task->refresh(), 'before' => $before, 'descendants' => $descendants];
+        });
+    }
+
+    public function undo(): ?Task
+    {
+        $undo = $this->undo;
+        if (! $undo) {
+            return null;
+        }
+
+        $restored = DB::transaction(function () use ($undo) {
+            $after = $undo['after'];
+            $task = Task::withTrashed()->whereHas('list', fn ($query) => $query->whereBelongsTo($this->user))->lockForUpdate()->find($after->id);
+            if (! $task || $task->getRawOriginal() !== $after->getRawOriginal()) {
+                throw new TaskChangedException('Cannot undo. The task changed or is no longer available.');
+            }
+
+            if ($undo['before'] !== null) {
+                $task->restoreCompletion($undo['before']);
+            } else {
+                $task->undismiss($undo['descendants']);
+            }
+
+            return $task;
+        });
+        $this->undo = null;
+
+        return $restored;
     }
 
     public function saveNote(Task $task, int $index, string $body): void

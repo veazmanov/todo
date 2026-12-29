@@ -140,15 +140,15 @@ class TodoList extends Model
             ->values();
     }
 
-    /** The pinned next step, or the most pressing task that is not blocked. */
+    /** The pinned next step, or the most pressing task that is neither blocked nor deferred indefinitely. */
     public function nextStep(): ?Task
     {
         $tasks = $this->pressingTasks();
 
-        return $tasks->firstWhere('is_next_step', true) ?? $tasks->firstWhere('blocked', false);
+        return $tasks->firstWhere('is_next_step', true) ?? $tasks->first(fn (Task $task) => ! $task->blocked && $task->list->system_key !== PlanningDestination::Someday->value);
     }
 
-    public const URGENCY = ['Today', 'This Week', 'Not planned', 'Blocked'];
+    public const URGENCY = ['Today', 'This Week', 'Not planned', 'Someday/Maybe', 'Blocked'];
 
     public function urgency(Task $task): string
     {

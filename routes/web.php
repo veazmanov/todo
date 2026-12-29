@@ -11,9 +11,8 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'profile.complete'])->group(function () {
-    Route::get('/someday', [TodoListController::class, 'legacySomeday']);
     Route::get('/{period}', [TodoListController::class, 'planning'])
-        ->whereIn('period', ['today', 'this-week'])->name('planning');
+        ->whereIn('period', ['today', 'this-week', 'someday'])->name('planning');
     Route::patch('/tasks/{task}/defer', [TaskController::class, 'defer'])->name('tasks.defer');
     Route::patch('/tasks/{task}/plan', [TaskController::class, 'plan'])->name('tasks.plan');
 

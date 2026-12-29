@@ -7,13 +7,15 @@ use Laravel\Prompts\Terminal;
 
 test('navigation and move shortcuts remain distinct and show the selected task context', function () {
     expect(array_intersect_key(KeyBindings::VIEWS, KeyBindings::MOVES))->toBeEmpty()
+        ->and(KeyBindings::VIEWS['s'])->toBe(PlanningDestination::Someday)
+        ->and(KeyBindings::MOVES['S'])->toBe(PlanningDestination::Someday)
         ->and(KeyBindings::VIEWS['w'])->toBe(PlanningDestination::ThisWeek)
         ->and(KeyBindings::MOVES['W'])->toBe(PlanningDestination::ThisWeek)
         ->and(KeyBindings::navigation())->toContain('w This Week', 'p Projects', 'q Quit')
-        ->and(KeyBindings::moves(false))->toContain('W This Week', 'I Inbox', 'm Maybe')
+        ->and(KeyBindings::moves(false))->toContain('W This Week', 'I Inbox', 'm If time permits', 'S Someday/Maybe')
         ->and(KeyBindings::moves(true))->toContain('I Not planned')
         ->and(KeyBindings::actions(true))->toContain('Enter Open project')->not->toContain('x Complete')
-        ->and(KeyBindings::actions(false))->toContain('j/k Select', 'n Notes (Vim)', 'x Complete');
+        ->and(KeyBindings::actions(false))->toContain('j/k Select', 'n Notes (Vim)', 'x Complete', 'D Dismiss', 'u Undo');
 });
 
 test('terminal input aliases preserve both enter keys and clean exits', function () {

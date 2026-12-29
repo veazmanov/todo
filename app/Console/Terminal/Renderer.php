@@ -22,7 +22,7 @@ class Renderer
                 $label = "$row->name  ($row->open_project_tasks_count)";
             } else {
                 $context = $list->system_key ? $row->project?->name : $list->urgency($row);
-                $label = ($row->blocked ? '[blocked] ' : '').($row->maybe_on ? '[maybe] ' : '').$row->title;
+                $label = ($row->blocked ? '[blocked] ' : '').($row->maybe_on ? '[if time permits] ' : '').$row->title;
                 $label .= $row->subtasks_count ? "  $row->done_count/$row->subtasks_count" : '';
                 $label .= $context ? "   · $context" : '';
             }

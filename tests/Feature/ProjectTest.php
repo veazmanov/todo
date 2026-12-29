@@ -36,7 +36,7 @@ test('Today shows active projects with their next step', function () {
     }
     $other = User::factory()->create()->todoLists()->create(['name' => 'Private']);
     $this->actingAs($user)->get('/today')->assertOk()
-        ->assertSeeInOrder(['>For sure</h2>', '>Maybe</h2>', 'id="projects-heading"', 'Garden', 'Next step', 'Sweep Garden'], false)
+        ->assertSeeInOrder(['>For sure</h2>', '>If time permits</h2>', 'id="projects-heading"', 'Garden', 'Next step', 'Sweep Garden'], false)
         ->assertDontSee('Sweep Attic')->assertDontSee('Sweep Porch')->assertDontSee($other->name);
     $this->patch(route('tasks.toggle', $projects['Garden']->tasks()->sole()), ['return_to' => 'today'])->assertRedirect('/today');
     $this->get('/today')->assertSee('Add a next step');

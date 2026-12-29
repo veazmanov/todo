@@ -18,7 +18,7 @@
                 @include('lists.open-tasks', ['openTasks' => $openTasks->whereNull('maybe_on'), 'maybe' => false])
             </section>
             <section class="mt-8">
-                <h2 class="text-lg font-semibold">Maybe</h2>
+                <h2 class="text-lg font-semibold">{{ \App\Enums\PlanningDestination::Maybe->label() }}</h2>
                 <p class="text-sm text-stone-500 mb-3">Unfinished tasks return to their project or Inbox at midnight.</p>
                 @include('lists.open-tasks', ['openTasks' => $openTasks->whereNotNull('maybe_on'), 'maybe' => true])
             </section>

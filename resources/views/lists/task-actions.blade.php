@@ -21,7 +21,7 @@
             <p class="text-xs text-stone-500 px-3 py-1">Move to</p>
             @if ($task->list->isToday())
                 <button name="destination" data-switch-section value="{{ $task->maybe_on ? 'today' : 'maybe' }}"
-                    class="block w-full text-left text-sm rounded-md px-3 py-2 hover:bg-stone-100">{{ $task->maybe_on ? 'For sure' : 'Maybe' }}</button>
+                    class="block w-full text-left text-sm rounded-md px-3 py-2 hover:bg-stone-100">{{ $task->maybe_on ? 'For sure' : \App\Enums\PlanningDestination::Maybe->label() }}</button>
             @endif
             @foreach (\App\Enums\PlanningDestination::lists() as $destination)
                 @continue($destination->value === $task->list->system_key || ($destination === \App\Enums\PlanningDestination::Inbox && ! $task->list->system_key))
