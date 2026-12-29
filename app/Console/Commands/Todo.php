@@ -15,6 +15,8 @@ use RuntimeException;
 
 class Todo extends Command
 {
+    private const MOVES = ['m' => 'maybe', 's' => 'someday', 'w' => 'this-week', 'T' => 'today', 'I' => 'inbox'];
+
     protected $signature = 'todo';
 
     protected $description = 'Browse and edit tasks in an interactive terminal';
@@ -66,6 +68,11 @@ class Todo extends Command
             try {
                 $rows = $board->rows($list);
                 $reading = false;
+                if (isset($selected)) {
+                    $index = $rows->search(fn ($row) => $row->id === $selected);
+                    $cursor = $index === false ? $cursor : $index;
+                    unset($selected);
+                }
                 while (true) {
                     $cursor = max(0, min($cursor, $rows->count() - 1));
                     $this->draw($list, $rows, $cursor);
@@ -79,11 +86,13 @@ class Todo extends Command
 
                         continue;
                     }
-                    if (in_array($key, ['t', 'i', 'p'], true)) {
+                    if (in_array($key, ['t', 'i', 'p', 'W', 'S'], true)) {
                         $list = match ($key) {
                             't' => $board->planning('today'),
                             'i' => $board->planning('inbox'),
                             'p' => null,
+                            'W' => $board->planning('this-week'),
+                            'S' => $board->planning('someday'),
                         };
                         $cursor = 0;
                     } elseif ($row instanceof TodoList && in_array($key, ["\r", "\n"], true)) {
@@ -94,6 +103,10 @@ class Todo extends Command
                             $board->add($list, $title);
                             $this->message = 'Added '.$title;
                         }
+                    } elseif ($row instanceof Task && isset(self::MOVES[$key])) {
+                        $target = $board->move($row, self::MOVES[$key]);
+                        $this->message = "Moved to $target · $row->title";
+                        $selected = $row->id;
                     } elseif ($row instanceof Task && $key === 'x') {
                         $board->complete($row);
                         $this->message = 'Completed '.$row->title;
@@ -124,7 +137,7 @@ class Todo extends Command
 
     private function key(): string|false
     {
-        $this->terminal->setTty('-icanon -echo -isig min 1 time 0');
+        $this->terminal->setTty('-icanon -echo -isig -ixon min 1 time 0');
         try {
             return fgetc(STDIN);
         } finally {
@@ -135,13 +148,13 @@ class Todo extends Command
     private function draw(?TodoList $list, Collection $rows, int $cursor): void
     {
         $this->terminal->initDimensions();
-        $height = max(1, $this->terminal->lines() - 6);
+        $height = max(1, $this->terminal->lines() - 7);
         $start = max(0, $cursor - $height + 1);
         $title = $list?->name ?? 'Projects';
         $position = $rows->isEmpty() ? 0 : $cursor + 1;
         $lines = [
             "\033[1;36m".$this->clean(" TODO   /   $title    $position/{$rows->count()}")."\033[0m",
-            $this->clean(' t Today   i Inbox   p Projects   r Refresh   q Quit'),
+            $this->clean(' t Today  i Inbox  p Projects  W This Week  S Someday  r Refresh  q Quit'),
             '',
         ];
         foreach ($rows->slice($start, $height) as $i => $row) {
@@ -159,7 +172,11 @@ class Todo extends Command
             $lines[] = $list ? ' No open tasks' : ' No open projects';
         }
         $lines[] = '';
-        $lines[] = $this->clean($list ? ' j/k Move   a Add   e Rename   n Notes (Vim)   x Complete' : ' j/k Move   Enter Open project');
+        $lines[] = $this->clean($list ? ' j/k Select   a Add   e Rename   n Notes (Vim)   x Complete' : ' j/k Select   Enter Open project');
+        if ($list) {
+            $inbox = $rows->get($cursor)?->project_id ? 'Not planned' : 'Inbox';
+            $lines[] = $this->clean(" Move   m Maybe  s Someday  w This Week  T Today  I $inbox");
+        }
         $lines[] = $this->clean(' '.$this->message);
         $this->message = '';
         echo "\033[?25l\033[H\033[2J", implode("\n", $lines);

@@ -63,6 +63,30 @@ class TaskBoard
         $this->change($task, fn (Task $current) => $current->update(['title' => $this->title($title)]));
     }
 
+    public function move(Task $task, string $destination): string
+    {
+        $this->change($task, function (Task $current) use ($destination) {
+            if ($current->parent_id || ! in_array($destination, [...array_keys(TodoList::PLANNING), 'maybe'], true)) {
+                throw new RuntimeException('Invalid task move.');
+            }
+
+            $list = $this->planning($destination === 'maybe' ? 'today' : $destination);
+            $current->moveTo($list, $current->project);
+            if ($list->system_key === 'today') {
+                $current->maybe_on = $destination === 'maybe' ? Task::today() : null;
+                if ($current->isDirty('maybe_on')) {
+                    $current->save();
+                }
+            }
+        });
+
+        return match ($destination) {
+            'maybe' => 'Maybe',
+            'inbox' => $task->project_id ? 'Not planned' : 'Inbox',
+            default => TodoList::PLANNING[$destination],
+        };
+    }
+
     public function complete(Task $task): void
     {
         $this->change($task, fn (Task $current) => $current->toggleCompletion());

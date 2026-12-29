@@ -109,7 +109,11 @@ Copy bin/todo-remote to a directory on PATH on the Mac or Fedora host with
 a working `ssh hetzner` alias. On the application server the launcher runs
 directly. The launcher sends log output to stderr. No local database is needed.
 
-Use t for Today, i for Inbox, p for Projects, j/k to navigate, Enter to open
+Use t for Today, i for Inbox, p for Projects, W for This Week and S for Someday.
+Move the selected task with m (Maybe today), T (Today for sure), w (This Week),
+s (Someday) or I (Inbox, or Not planned within its project). Subtasks move with it.
+
+Use j/k to navigate, Enter to open
 a project, a to add, e to rename, n to edit a note in remote Vim, x to complete,
 r to refresh and q to exit. Completion is immediate. The task list refreshes
 after writes and view changes. Use :wq to save or :q! to cancel. A failed

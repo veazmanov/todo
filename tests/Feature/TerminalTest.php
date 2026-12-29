@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\TaskBoard;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -44,4 +45,34 @@ test('terminal rejects stale edits and foreign tasks and lists', function () {
     $task->fresh()->update(['title' => 'Web']);
     expect(fn () => $board->rename($task, 'Terminal'))->toThrow(RuntimeException::class);
     expect($task->refresh()->title)->toBe('Web');
+});
+
+test('terminal moves keep project subtrees together and distinguish Maybe from Today', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $project = $user->todoLists()->create(['name' => 'Writing']);
+    $board->add($project, 'Draft');
+    $task = $board->rows($project)->sole();
+    $child = $project->tasks()->create(['title' => 'Outline', 'parent_id' => $task->id]);
+
+    foreach (['maybe', 'today', 'maybe', 'someday', 'this-week', 'inbox'] as $key) {
+        $board->move($task, $key);
+        $target = $key === 'inbox' ? $project : $board->planning($key === 'maybe' ? 'today' : $key);
+        $task = $board->rows($target)->sole();
+        expect($task->todo_list_id)->toBe($target->id)
+            ->and($task->project_id)->toBe($project->id)
+            ->and($task->maybe_on)->toBe($key === 'maybe' ? Task::today() : null)
+            ->and($child->refresh()->todo_list_id)->toBe($target->id)
+            ->and($child->parent_id)->toBe($task->id);
+    }
+});
+
+test('terminal moves standalone tasks to inbox and rejects foreign moves', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $task = $user->planningList('someday')->tasks()->create(['title' => 'Read']);
+    $other = new TaskBoard(User::factory()->create());
+    expect(fn () => $other->move($task, 'today'))->toThrow(ModelNotFoundException::class);
+    $board->move($task->refresh(), 'inbox');
+    expect($board->rows($user->inbox())->sole()->id)->toBe($task->id);
 });
