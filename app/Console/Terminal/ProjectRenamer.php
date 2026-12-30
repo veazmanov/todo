@@ -76,7 +76,7 @@ PROMPT;
             return 0;
         }
         try {
-            $token = (new AgentSession)->token();
+            $token = InferenceToken::get();
             if (! $token) {
                 return 0;
             }

@@ -161,7 +161,7 @@ class TaskShell
             $project = $this->user->openProjects()->find($project->id) ?? throw new InvalidArgumentException('Project unavailable.');
         }
         if ($date !== null) {
-            Validator::make(['date' => $date], ['date' => ['date_format:Y-m-d', 'after_or_equal:'.Task::today()]])->validate();
+            Validator::make(['date' => $date], ['date' => Task::reminderDateRules()])->validate();
             if (! $this->user->email_verified_at) {
                 throw new InvalidArgumentException('Verify your account email before scheduling a reminder.');
             }

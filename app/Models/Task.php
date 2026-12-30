@@ -77,6 +77,12 @@ class Task extends Model
         return now(self::TIMEZONE)->toDateString();
     }
 
+    /** @return list<string> */
+    public static function reminderDateRules(): array
+    {
+        return ['date_format:Y-m-d', 'after_or_equal:'.self::today()];
+    }
+
     public function scopeVisible(Builder $query): void
     {
         $query->where(fn ($q) => $q->whereNull('remind_on')->orWhere('remind_on', '<=', self::today()));

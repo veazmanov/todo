@@ -245,6 +245,7 @@ calendar dates and require verified email. Delivery starts at 09:00 Amsterdam ti
 Each prompt goes to Hetzner Inference and may incur usage charges. If the agent asks
 a follow-up question, recent messages about that request are sent with your answer.
 They are kept in memory only and forgotten once the request is understood.
+If a reply is invalid, the app sends it back once with the reason, as a second request.
 The app validates the JSON response and runs searches locally on the server.
 It does not include your task database in the prompt.
 

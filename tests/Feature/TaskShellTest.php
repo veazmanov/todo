@@ -3,6 +3,7 @@
 use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\TaskAgent;
 use App\Console\Terminal\TaskBrowser;
+use App\Console\Terminal\TaskProposal;
 use App\Console\Terminal\TaskShell;
 use App\Exceptions\TaskChangedException;
 use App\Exceptions\TaskUnavailableException;
@@ -95,6 +96,7 @@ test('agent preview uses calendar days, requires confirmation and activates the 
 test('agent rejects malformed, unsafe and ambiguous proposals', function (string $reply) {
     Http::fake(['*' => Http::response(['choices' => [['message' => ['content' => $reply]]]])]);
     expect(fn () => (new TaskAgent)->propose('fake', 'test'))->toThrow(InvalidArgumentException::class);
+    Http::assertSentCount(2);
 })->with(['not JSON', '{"action":"delete","text":"all"}', '{"action":"remind","text":"test"}', '{"action":"remind","days":-1,"text":"test"}', '{"action":"add","text":"test\\u001b[0m"}']);
 
 test('agent remembers a clarification until the request is complete', function () {
@@ -108,7 +110,7 @@ test('agent remembers a clarification until the request is complete', function (
     $agent = new TaskAgent;
 
     $agent->propose('fake', 'remind me in February to file the FOI request');
-    expect($agent->propose('fake', '2nd'))->toMatchArray(['action' => 'remind', 'text' => 'file the FOI request', 'date' => '2027-02-02']);
+    expect(get_object_vars($agent->propose('fake', '2nd')))->toMatchArray(['action' => 'remind', 'text' => 'file the FOI request', 'date' => '2027-02-02']);
     $agent->propose('fake', 'buy milk');
 
     $conversations = Http::recorded()->map(fn ($exchange) => array_slice($exchange[0]['messages'], 1))->all();
@@ -122,6 +124,25 @@ test('agent remembers a clarification until the request is complete', function (
         [['role' => 'user', 'content' => 'buy milk']],
     ]);
 });
+
+test('agent sends an invalid reply back once with the reason', function (array $invalid, string $reason) {
+    $this->travelTo('2026-12-30 12:00:00');
+    $reply = fn (array $proposal) => Http::response(['choices' => [['message' => ['content' => json_encode($proposal)]]]]);
+    Http::fakeSequence()
+        ->pushResponse($reply($invalid))
+        ->pushResponse($reply(['action' => 'remind', 'text' => 'file taxes', 'date' => '2027-02-02']));
+
+    expect((new TaskAgent)->propose('fake', 'remind me on 2 February to file taxes')->date)->toBe('2027-02-02');
+
+    $messages = Http::recorded()->last()[0]['messages'];
+    expect($messages)->toHaveCount(4)
+        ->and($messages[1]['content'])->toBe('remind me on 2 February to file taxes')
+        ->and($messages[2]['content'])->toBe(json_encode($invalid))
+        ->and($messages[3]['content'])->toContain($reason);
+})->with([
+    'past date' => [['action' => 'remind', 'text' => 'file taxes', 'date' => '2026-02-02'], 'after or equal to 2026-12-30'],
+    'both days and date' => [['action' => 'remind', 'text' => 'file taxes', 'days' => 34, 'date' => '2027-02-02'], 'Give one reminder date.'],
+]);
 
 test('agent reports a rejected inference token without echoing provider content', function () {
     Http::fake(['*' => Http::response('private response', 401)]);
@@ -180,9 +201,9 @@ test('agent never guesses between reminders or overwrites a concurrent change', 
     $proposal = $agent->propose('fake', 'move flight to day after tomorrow');
     $never = fn () => throw new LogicException('Unexpected confirmation');
     expect($agent->respond($shell, $proposal, $never)[0])->toContain('Multiple reminders');
-    $proposal['text'] = 'missing';
+    $proposal = new TaskProposal('reschedule', 'missing', date: $proposal->date);
     expect($agent->respond($shell, $proposal, $never)[0])->toContain('No matching');
-    $proposal['text'] = '#'.$two->id;
+    $proposal = new TaskProposal('reschedule', '#'.$two->id, date: $proposal->date);
     expect(fn () => $agent->respond($shell, $proposal, function () use ($two) {
         $two->update(['remind_on' => '2031-02-01']);
 

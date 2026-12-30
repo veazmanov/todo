@@ -300,7 +300,7 @@ class TaskBoard
 
     public function reschedule(Task $task, string $date): void
     {
-        Validator::make(compact('date'), ['date' => ['date_format:Y-m-d', 'after_or_equal:'.Task::today()]])->validate();
+        Validator::make(compact('date'), ['date' => Task::reminderDateRules()])->validate();
         $this->change($task, function (Task $current) use ($date) {
             if (! $current->remind_on) {
                 throw new TaskUnavailableException('Reminder no longer available.');
