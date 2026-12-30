@@ -95,7 +95,7 @@ class Todo extends Command
         $renderer = new Renderer($this->terminal);
         $editor = new NoteEditor($board, $renderer);
         $browser = new TaskBrowser($renderer, $this->key(...), $shell);
-        $picker = new ProjectPicker($renderer, $this->key(...));
+        $picker = new ProjectPicker($renderer, $this->key(...), $board);
         $ideaScreen = null;
         $message = '';
         $list = $board->planning(PlanningDestination::Today);
@@ -140,7 +140,15 @@ class Todo extends Command
 
                         continue;
                     }
-                    if (isset(KeyBindings::VIEWS[$key])) {
+                    if ($key === ($ideaScreen ? KeyBindings::IDEA_GO : KeyBindings::GO)) {
+                        $project = $picker->go();
+                        if (! $project) {
+                            continue;
+                        }
+                        $list = $project;
+                        $ideaScreen = null;
+                        $cursor = 0;
+                    } elseif (isset(KeyBindings::VIEWS[$key])) {
                         $view = KeyBindings::VIEWS[$key];
                         $ideaScreen = $view === 'ideas' ? new IdeaScreen($ideas, $renderer, $editor, $picker) : null;
                         $list = $view instanceof PlanningDestination ? $board->planning($view) : null;
@@ -156,6 +164,12 @@ class Todo extends Command
                     } elseif ($row instanceof TodoList && $key === KeyBindings::OPEN) {
                         $list = $row;
                         $cursor = 0;
+                    } elseif (! $list && $key === KeyBindings::ADD) {
+                        if (($name = $renderer->ask('New project')) !== '') {
+                            $list = $board->createProject($name);
+                            $cursor = 0;
+                            $message = 'Created '.$list->name;
+                        }
                     } elseif ($list && $key === KeyBindings::ADD) {
                         if (($title = $renderer->ask('New task')) !== '') {
                             $board->add($list, $title);

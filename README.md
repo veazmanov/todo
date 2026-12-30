@@ -179,6 +179,7 @@ With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive bo
 Enter inspects a task, / searches (within Ideas when there), and : opens the command palette.
 
 ```sh
+todo project "Gift Ideas"
 todo add "Write introduction" +Essays @week
 todo today
 todo inbox
@@ -190,6 +191,12 @@ todo agenda
 todo morning
 todo agent
 ```
+
+Press p then a to create and open a project. Press g (G in Ideas) to go to a project.
+Type a name and press Enter to open the first match. If there is no exact match,
+the final option creates the project. Tab cycles through options and Esc cancels.
+The l picker also lets you create and link a project in one step. Press / first
+in the link picker to type names beginning with j, k or q.
 
 Agenda combines today's appointments from the local `~/.local/bin/dav` with remote tasks.
 Morning adds due reminders and a random commonplace entry. Calendar data stays local.

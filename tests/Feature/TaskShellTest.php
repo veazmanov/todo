@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Notifications\TaskReminder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 test('shell captures and completes tasks in the right project without losing literal text', function () {
     $user = User::factory()->create();
@@ -97,4 +98,15 @@ test('agent rejects malformed, unsafe and ambiguous proposals', function (string
 test('agent reports a rejected inference token without echoing provider content', function () {
     Http::fake(['*' => Http::response('private response', 401)]);
     expect(fn () => (new TaskAgent)->propose('fake', 'test'))->toThrow(RuntimeException::class, 'HTTP 401');
+});
+
+test('project creation trims names and rejects duplicates only within the current open projects', function () {
+    User::factory()->create()->todoLists()->create(['name' => 'Gift Ideas']);
+    $user = User::factory()->create();
+    $shell = new TaskShell($user);
+    expect($shell->run(['project', ' Gift Ideas ']))->toBe(['Created Gift Ideas']);
+    foreach (['gift ideas', ' ', str_repeat('x', 256)] as $name) {
+        expect(fn () => $shell->run(['project', $name]))->toThrow(ValidationException::class);
+    }
+    expect($user->openProjects()->sole()->name)->toBe('Gift Ideas');
 });

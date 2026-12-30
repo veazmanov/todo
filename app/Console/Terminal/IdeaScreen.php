@@ -45,7 +45,7 @@ class IdeaScreen
                 }
 
                 return $label;
-            });
+            }, ideas: true);
     }
 
     public function handle(string $key, ?Idea $idea, int &$cursor): string

@@ -30,6 +30,11 @@ class TaskShell
     public function run(array $args): array
     {
         $command = array_shift($args);
+        if ($command === 'project') {
+            $project = $this->board->createProject(implode(' ', $args));
+
+            return ['Created '.$project->name];
+        }
         if ($command === 'add') {
             return [$this->add($args)];
         }
@@ -46,7 +51,7 @@ class TaskShell
             throw new InvalidArgumentException('Unexpected arguments. Try todo help.');
         }
         if ($command === 'help') {
-            return ['todo [today|week|inbox|someday|projects|due|scheduled|agent]', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo search TEXT   todo ID done   todo morning'];
+            return ['todo [today|week|inbox|someday|projects|due|scheduled|agent]', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo search TEXT   todo ID done   todo morning'];
         }
         if ($command === 'projects') {
             return $this->board->rows(null)->map(self::describe(...))->all();

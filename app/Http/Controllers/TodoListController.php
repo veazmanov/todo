@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CreateProject;
 use App\Enums\PlanningDestination;
 use App\Models\Task;
 use App\Models\TodoList;
@@ -84,25 +85,14 @@ class TodoListController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, CreateProject $create): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'type' => ['sometimes', Rule::in(array_keys(TodoList::TYPES))],
         ]);
 
-        $nextPosition = ($request->user()->todoLists()->max('position') ?? -1) + 1;
-
-        $list = DB::transaction(function () use ($request, $validated, $nextPosition) {
-            $list = $request->user()->todoLists()->create([...$validated, 'position' => $nextPosition]);
-            if ($list->isEssay()) {
-                foreach (TodoList::ESSAY_STEPS as $position => $title) {
-                    $list->tasks()->create(compact('title', 'position'));
-                }
-            }
-
-            return $list;
-        });
+        $list = $create($request->user(), $validated);
 
         return redirect()->route('lists.show', $list);
     }

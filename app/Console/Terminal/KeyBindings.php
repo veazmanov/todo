@@ -16,6 +16,10 @@ final class KeyBindings
 
     public const GLOBAL_SEARCH = 'global-search';
 
+    public const GO = 'g';
+
+    public const IDEA_GO = 'G';
+
     public const TAGS = 'g';
 
     public const LINK = 'l';
@@ -73,7 +77,7 @@ final class KeyBindings
 
     public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false): array
     {
-        $commands = [];
+        $commands = [($ideas ? self::IDEA_GO : self::GO) => 'Go to project'];
         foreach (self::VIEWS as $key => $target) {
             $commands[$key] = 'Open '.(is_string($target) ? ucfirst($target) : $target->label());
         }
@@ -92,9 +96,7 @@ final class KeyBindings
             }
         } else {
             $commands[self::UNDO] = 'Undo last dismissal or completion';
-            if (! $projects) {
-                $commands[self::ADD] = 'Add task';
-            }
+            $commands[self::ADD] = $projects ? 'New project' : 'Add task';
             if ($selected) {
                 $commands[self::OPEN] = $projects ? 'Open selected project' : 'Inspect task';
                 if (! $projects) {
@@ -112,11 +114,12 @@ final class KeyBindings
         return $commands + [self::REFRESH => 'Refresh', self::QUIT => 'Quit'];
     }
 
-    public static function navigation(): string
+    public static function navigation(bool $ideas = false): string
     {
         $labels = self::labels(self::VIEWS);
-        $labels[] = self::REFRESH.' Refresh';
+        $labels[] = ($ideas ? self::IDEA_GO : self::GO).' Go to';
         $labels[] = self::QUIT.' Quit';
+        $labels[] = self::REFRESH.' Refresh';
 
         return implode(' ', $labels);
     }
@@ -125,7 +128,7 @@ final class KeyBindings
     {
         $select = ' '.self::NEXT.'/'.self::PREVIOUS.' Select   ';
 
-        return $select.($projects ? self::OPEN.' Open project   '.self::UNDO.' Undo' : implode('  ', [
+        return $select.($projects ? self::ADD.' New project   '.self::OPEN.' Open project   '.self::UNDO.' Undo' : implode('  ', [
             self::ADD.' Add', self::RENAME.' Rename', self::NOTES.' Notes', self::LINK.' Link', self::COMPLETE.' Complete', self::DISMISS.' Dismiss', self::UNDO.' Undo',
         ]));
     }

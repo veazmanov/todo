@@ -2,6 +2,7 @@
 
 namespace App\Console\Terminal;
 
+use App\Actions\CreateProject;
 use App\Actions\CreateTask;
 use App\Actions\MoveTask;
 use App\Actions\SaveTask;
@@ -16,6 +17,7 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class TaskBoard
 {
@@ -71,6 +73,17 @@ class TaskBoard
     public function rename(Task $task, string $title): void
     {
         $this->change($task, fn (Task $current) => ($this->save)($current, ['title' => $this->title($title)]));
+    }
+
+    public function createProject(string $name): TodoList
+    {
+        $name = trim($name);
+        Validator::make(compact('name'), ['name' => ['required', 'string', 'max:255', 'not_regex:/\p{Cc}/u']])->validate();
+        if ($this->projects()->contains(fn ($project) => mb_strtolower($project->name) === mb_strtolower($name))) {
+            throw ValidationException::withMessages(['name' => 'An open project already has that name.']);
+        }
+
+        return (new CreateProject)($this->user, compact('name'));
     }
 
     public function projects(): Collection

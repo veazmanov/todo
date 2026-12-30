@@ -31,7 +31,7 @@ class Renderer
         });
     }
 
-    public function screen(string $title, Collection $rows, int $cursor, string $message, array $footer, string $empty, callable $labelFor): string
+    public function screen(string $title, Collection $rows, int $cursor, string $message, array $footer, string $empty, callable $labelFor, bool $ideas = false): string
     {
         $this->terminal->initDimensions();
         $height = max(1, $this->terminal->lines() - 7);
@@ -39,7 +39,7 @@ class Renderer
         $position = $rows->isEmpty() ? 0 : $cursor + 1;
         $lines = [
             "\033[1;36m".$this->clean(" TODO   /   $title    $position/{$rows->count()}")."\033[0m",
-            $this->clean(KeyBindings::navigation()),
+            $this->clean(KeyBindings::navigation($ideas)),
             '',
         ];
         foreach ($rows->slice($start, $height) as $i => $row) {
