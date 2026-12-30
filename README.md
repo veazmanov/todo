@@ -63,7 +63,7 @@ to the server's main Caddyfile once, then `sudo systemctl reload caddy`.
 
 ## Task reminders
 
-Dates use Europe/Amsterdam. Future tasks are available under Scheduled.
+Dates use Europe/Amsterdam. Press `r` in the TUI to see Reminders.
 Visibility on page load does not require a worker. For optional email, set
 APP_URL to the public site URL and configure SMTP. The deployment script
 installs a per-minute schedule:run entry for this checkout in the www-data
@@ -186,7 +186,8 @@ todo inbox
 todo projects
 todo search "introduction"
 todo 42 done
-todo scheduled
+todo reminders
+todo due
 todo agenda
 todo morning
 todo agent
@@ -205,6 +206,11 @@ Escape cancels. Use uppercase `S` to browse Someday. Press `?` for contextual he
 
 Agenda combines today's appointments from the local `~/.local/bin/dav` with remote tasks.
 Morning adds due reminders and a random commonplace entry. Calendar data stays local.
+
+Use `todo reminders` for all open reminders, `todo due` for today and overdue, or
+`todo scheduled` for future reminders only. Press `r` in the TUI for open reminders grouped by date. Use `j/k` to select, `n` to open notes in Vim, Enter to inspect,
+`R` to refresh and `q` to go back. Press `A` on the board or in Reminders to open
+AI entry. Submit a blank line at the request prompt to return to the previous view.
 
 In the agent, try `remind me in 2 days to check on the VPS logs`. Review the preview
 and type y to save, Enter to cancel, or q at the next prompt to quit. Reminders use

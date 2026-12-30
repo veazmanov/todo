@@ -6,6 +6,7 @@ use App\Models\Idea;
 use App\Models\Task;
 use App\Models\TodoList;
 use Closure;
+use Illuminate\Support\Collection;
 
 class TaskBrowser
 {
@@ -17,19 +18,76 @@ class TaskBrowser
         if ($query === '') {
             return;
         }
-        $rows = $this->shell->search($query);
+        $this->results("Search · $query", fn () => $this->shell->search($query));
+    }
+
+    public function agent(): void
+    {
+        (new AgentSession)->run($this->shell, embedded: true);
+    }
+
+    public function reminders(NoteEditor $editor): void
+    {
+        $this->results('Reminders', $this->shell->reminders(...), $editor);
+    }
+
+    private function results(string $title, Closure $load, ?NoteEditor $editor = null): void
+    {
+        $rows = $load();
         $cursor = 0;
+        $message = '';
         while (true) {
-            echo $this->renderer->screen("Search · $query", $rows, $cursor, '', [' j/k Select   Enter Inspect   q Back'], 'No matches', TaskShell::describe(...));
+            $footer = $editor ? 'A AI   R Refresh   q Back' : 'R Refresh   q Back';
+            if ($rows->isNotEmpty()) {
+                $footer = ($editor ? 'n Notes   ' : '').'j/k Select   Enter Inspect   '.$footer;
+            }
+            echo $this->renderer->screen($title, $rows, $cursor, $message, [$footer],
+                $editor ? 'No open reminders' : 'No matches',
+                $editor ? $this->reminderLabels() : TaskShell::describe(...));
+            $message = '';
             $key = KeyBindings::normalize(($this->readKey)());
             if (in_array($key, [KeyBindings::QUIT, "\033"], true)) {
                 return;
+            }
+            $edit = $editor && $key === KeyBindings::NOTES && $rows->isNotEmpty();
+            if ($edit || $key === KeyBindings::REFRESH || ($editor && $key === KeyBindings::AGENT)) {
+                if ($edit) {
+                    $message = $editor->edit($rows[$cursor]);
+                } elseif ($key === KeyBindings::AGENT) {
+                    $this->agent();
+                }
+                $selected = $rows->get($cursor);
+                $rows = $load();
+                $index = $selected ? $rows->search(fn ($row) => $row->is($selected)) : false;
+                if ($index !== false) {
+                    $cursor = $index;
+                }
             }
             if ($key === KeyBindings::OPEN && $rows->isNotEmpty()) {
                 $this->inspect($rows[$cursor]);
             }
             $cursor = $this->navigate($key, $cursor, $rows->count());
         }
+    }
+
+    // The first visible task always carries its date, even halfway through a group.
+    private function reminderLabels(): Closure
+    {
+        $today = Task::today();
+        $previous = null;
+
+        return function (Task $task) use ($today, &$previous) {
+            $date = $task->remind_on;
+            $heading = match (true) {
+                $date === $previous => '',
+                $date < $today => 'Overdue · '.$date,
+                $date === $today => 'Today',
+                default => $date,
+            };
+            $previous = $date;
+
+            return [$task->title.($task->project ? ' · '.$task->project->name : ''), $heading, $date <= $today];
+        };
     }
 
     private function navigate(string $key, int $cursor, int $count): int
@@ -61,26 +119,21 @@ class TaskBrowser
         }
         unset($commands[KeyBindings::GLOBAL_SEARCH]);
         $labels = collect($commands)->map(fn ($label, $key) => str_pad($key, 8).$label)->values();
-        $cursor = 0;
-        while (true) {
-            echo $this->renderer->screen('Keyboard shortcuts', $labels, $cursor, '', ['j/k Scroll   ? Close   q Back'], '', fn ($line) => $line);
-            $key = KeyBindings::normalize(($this->readKey)());
-            if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033", '?'], true)) {
-                return;
-            }
-            $cursor = $this->navigate($key, $cursor, $labels->count());
-        }
+        $this->readLines('Keyboard shortcuts', $labels);
     }
 
     public function inspect(Task|Idea|TodoList $row): void
     {
-        $text = self::details($row);
+        $this->readLines('Inspector', $this->renderer->wrap(self::details($row)));
+    }
+
+    private function readLines(string $title, Collection $lines): void
+    {
         $cursor = 0;
-        $lines = $this->renderer->wrap($text);
         while (true) {
-            echo $this->renderer->screen('Inspector', $lines, $cursor, '', [' j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
+            echo $this->renderer->screen($title, $lines, $cursor, '', ['j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
             $key = KeyBindings::normalize(($this->readKey)());
-            if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033"], true)) {
+            if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033", '?'], true)) {
                 return;
             }
             $cursor = $this->navigate($key, $cursor, $lines->count());

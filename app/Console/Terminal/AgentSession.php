@@ -9,22 +9,33 @@ use RuntimeException;
 
 class AgentSession
 {
-    public function run(TaskShell $shell): void
+    public function run(TaskShell $shell, bool $embedded = false): void
     {
+        if ($embedded) {
+            echo "\033[H\033[2J\033[?25h";
+            $frame = new TerminalFrame(max(4, (new Terminal)->cols() - 4));
+            echo '  '.$frame->heading('AI entry')."\n  ".$frame->rule()."\n";
+        }
         $token = $this->token();
         if (! $token) {
             return;
         }
 
-        echo "Hetzner Inference · Each request is sent separately. Type quit to exit.\n";
+        echo $embedded
+            ? "  Hetzner Inference · One request at a time · Blank or q to return\n\n"
+            : "Hetzner Inference · Each request is sent separately. Type quit to exit.\n";
         $agent = new TaskAgent;
         while (true) {
-            echo '>> ';
-            $input = fgets(STDIN);
-            if ($input === false || in_array(trim($input), ['quit', 'exit', 'q'], true)) {
+            echo $embedded ? '  › ' : '>> ';
+            $line = fgets(STDIN);
+            if ($line === false) {
                 return;
             }
-            if (trim($input) === '') {
+            $input = trim($line);
+            if (($embedded && $input === '') || in_array($input, ['quit', 'exit', 'q'], true)) {
+                return;
+            }
+            if ($input === '') {
                 continue;
             }
             if (mb_strlen($input) > 4000) {
@@ -33,7 +44,7 @@ class AgentSession
                 continue;
             }
             try {
-                $proposal = $agent->propose($token, trim($input));
+                $proposal = $agent->propose($token, $input);
                 $lines = $agent->respond($shell, $proposal, function ($preview) {
                     echo TaskShell::clean($preview)."\nSave? [y/N] ";
 

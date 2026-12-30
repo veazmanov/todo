@@ -52,7 +52,11 @@ final class KeyBindings
 
     public const UNDO = 'u';
 
-    public const REFRESH = 'r';
+    public const AGENT = 'A';
+
+    public const REMINDERS = 'r';
+
+    public const REFRESH = 'R';
 
     public const QUIT = 'q';
 
@@ -68,6 +72,7 @@ final class KeyBindings
     public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false, bool $linked = false): array
     {
         $commands = [($ideas ? self::IDEA_GO : self::GO) => 'Go to project'];
+        $commands += [self::AGENT => 'AI entry', self::REMINDERS => 'Open reminders'];
         foreach (self::VIEWS as $key => $target) {
             $commands[$key] = 'Open '.(is_string($target) ? ucfirst($target) : $target->label());
         }

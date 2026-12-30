@@ -134,6 +134,16 @@ class Todo extends Command
                             continue;
                         }
                     }
+                    if (in_array($key, [KeyBindings::AGENT, KeyBindings::REMINDERS, KeyBindings::REFRESH], true)) {
+                        if ($key === KeyBindings::AGENT) {
+                            $browser->agent();
+                        } elseif ($key === KeyBindings::REMINDERS) {
+                            $browser->reminders($editor);
+                        }
+                        $selected = $row?->id;
+
+                        break;
+                    }
                     if ($key === KeyBindings::SCHEDULE && $row instanceof Task) {
                         $key = $browser->schedule($row);
                         if ($key === null) {
@@ -217,7 +227,7 @@ class Todo extends Command
                         }
                     } elseif ($row instanceof Task && $key === KeyBindings::NOTES) {
                         $message = $editor->edit($row);
-                    } elseif ($key !== KeyBindings::REFRESH) {
+                    } else {
                         continue;
                     }
                     break;

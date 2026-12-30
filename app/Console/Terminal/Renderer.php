@@ -22,7 +22,7 @@ class Renderer
         if ($rows->isNotEmpty()) {
             $actions += $projects ? ['Enter' => 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete'];
         }
-        $actions += ['g' => 'Go to', '?' => 'Help', 'q' => 'Quit'];
+        $actions += ['g' => 'Go to', KeyBindings::AGENT => 'AI', KeyBindings::REMINDERS => 'Reminders', '?' => 'Help', 'q' => 'Quit'];
 
         return $this->screen($title, $rows, $cursor, $message, $actions, $list ? 'No open tasks' : 'No open projects', function ($row) use ($list) {
             if ($row instanceof TodoList) {

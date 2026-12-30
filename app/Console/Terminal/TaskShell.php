@@ -51,15 +51,13 @@ class TaskShell
             throw new InvalidArgumentException('Unexpected arguments. Try todo help.');
         }
         if ($command === 'help') {
-            return ['todo [today|week|inbox|someday|projects|due|scheduled|agent]', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo search TEXT   todo ID done   todo morning'];
+            return ['todo [today|week|inbox|someday|projects|reminders|due|agent]', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo search TEXT   todo ID done   todo morning'];
         }
         if ($command === 'projects') {
             return $this->board->rows(null)->map(self::describe(...))->all();
         }
-        if (in_array($command, ['due', 'scheduled'], true)) {
-            return $this->user->tasks()->whereNull('completed_at')
-                ->where('remind_on', $command === 'due' ? '<=' : '>', Task::today())
-                ->with('project')->orderBy('remind_on')->get()->map(self::describe(...))->all();
+        if (in_array($command, ['reminders', 'due', 'scheduled'], true)) {
+            return $this->reminders($command)->map(self::describe(...))->all();
         }
         $plan = $this->plan($command);
         $list = $this->user->todoLists()->where('system_key', $plan->list()->value)->first();
@@ -69,6 +67,16 @@ class TaskShell
 
         return $this->board->rows($list)->filter(fn ($task) => $plan !== PlanningDestination::Maybe || $task->maybe_on)
             ->map(self::describe(...))->values()->all();
+    }
+
+    public function reminders(?string $filter = null): Collection
+    {
+        $query = $this->user->tasks()->whereNull('completed_at')->whereNotNull('remind_on');
+        if (in_array($filter, ['due', 'scheduled'], true)) {
+            $query->where('remind_on', $filter === 'due' ? '<=' : '>', Task::today());
+        }
+
+        return $query->with('project')->orderBy('remind_on')->orderBy('tasks.id')->get();
     }
 
     private function plan(string $name): PlanningDestination
