@@ -178,7 +178,10 @@ prompt for text you prefer to keep out of shell history. Dates use Europe/Amster
 With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive board.
 Press Enter to inspect a task. Inside an open task, press `a` to add a subtask,
 type its title and press Enter. Repeat to add more, or submit a blank title to cancel.
-Press `q` to return to the list. Use `/` to search and `:` for the command palette.
+Use `j/k` or the arrow keys to select a subtask, `x` to complete or reopen it,
+`e` to rename it and Enter to inspect it. Press `q` to go back one level.
+Completing all subtasks leaves the parent open until you complete it yourself.
+Use `/` to search and `:` for the command palette.
 
 ```sh
 todo project "Gift Ideas"

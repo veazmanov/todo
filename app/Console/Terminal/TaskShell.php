@@ -124,9 +124,19 @@ class TaskShell
         return $matches->sole();
     }
 
-    public function addSubtask(Task $parent, string $title): void
+    public function addSubtask(Task $parent, string $title): Task
     {
-        $this->board->addSubtask($parent, $title);
+        return $this->board->addSubtask($parent, $title);
+    }
+
+    public function toggleSubtask(Task $parent, Task $child): void
+    {
+        $this->board->toggleSubtask($parent, $child);
+    }
+
+    public function renameSubtask(Task $parent, Task $child, string $title): void
+    {
+        $this->board->renameSubtask($parent, $child, $title);
     }
 
     public function reschedule(Task $task, string $date): void

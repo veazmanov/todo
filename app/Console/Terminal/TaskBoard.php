@@ -65,10 +65,33 @@ class TaskBoard
         ($this->create)($this->ownedList($list), ['title' => $this->title($title)]);
     }
 
-    public function addSubtask(Task $parent, string $title): void
+    public function addSubtask(Task $parent, string $title): Task
     {
-        $this->change($parent, function (Task $current) use ($title) {
-            ($this->create)($current->list, ['title' => $this->title($title)], parent: $current);
+        return DB::transaction(function () use ($parent, $title) {
+            $current = $parent->currentForUpdate($this->user);
+
+            return ($this->create)($current->list, ['title' => $this->title($title)], parent: $current);
+        });
+    }
+
+    public function toggleSubtask(Task $parent, Task $child): void
+    {
+        $this->changeSubtask($parent, $child, $this->toggle);
+    }
+
+    public function renameSubtask(Task $parent, Task $child, string $title): void
+    {
+        $this->changeSubtask($parent, $child, fn (Task $task) => ($this->save)($task, ['title' => $this->title($title)]));
+    }
+
+    private function changeSubtask(Task $parent, Task $child, callable $save): void
+    {
+        $this->change($parent, function (Task $current) use ($child, $save) {
+            $task = $child->currentForUpdate($this->user, allowCompleted: true);
+            if ($task->parent_id !== $current->id) {
+                throw new TaskUnavailableException('Subtask no longer belongs to this task.');
+            }
+            $save($task);
         });
     }
 

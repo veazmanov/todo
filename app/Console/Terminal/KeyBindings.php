@@ -65,6 +65,8 @@ final class KeyBindings
         return match ($key) {
             false, "\x03", "\x04" => self::QUIT,
             "\r", "\n" => self::OPEN,
+            "\033[B" => self::NEXT,
+            "\033[A" => self::PREVIOUS,
             default => $key,
         };
     }

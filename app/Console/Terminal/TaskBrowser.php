@@ -51,8 +51,11 @@ class TaskBrowser
                 return;
             }
             $edit = $editor && $key === KeyBindings::NOTES && $rows->isNotEmpty();
-            if ($edit || $key === KeyBindings::REFRESH || ($editor && $key === KeyBindings::AGENT)) {
-                if ($edit) {
+            $inspect = $key === KeyBindings::OPEN && $rows->isNotEmpty();
+            if ($inspect || $edit || $key === KeyBindings::REFRESH || ($editor && $key === KeyBindings::AGENT)) {
+                if ($inspect) {
+                    $this->inspect($rows[$cursor]);
+                } elseif ($edit) {
                     $message = $editor->edit($rows[$cursor]);
                 } elseif ($key === KeyBindings::AGENT) {
                     $this->agent();
@@ -63,9 +66,6 @@ class TaskBrowser
                 if ($index !== false) {
                     $cursor = $index;
                 }
-            }
-            if ($key === KeyBindings::OPEN && $rows->isNotEmpty()) {
-                $this->inspect($rows[$cursor]);
             }
             $cursor = $this->navigate($key, $cursor, $rows->count());
         }
@@ -125,37 +125,66 @@ class TaskBrowser
 
     public function inspect(Task|Idea|TodoList $row): void
     {
-        $parent = $row instanceof Task && ! $row->isComplete() ? $row : null;
-        $this->readLines('Inspector', $this->renderer->wrap(self::details($row)), $parent);
-    }
+        if (! $row instanceof Task || $row->isComplete()) {
+            $this->readLines('Inspector', $this->renderer->wrap(self::details($row)));
 
-    private function readLines(string $title, Collection $lines, ?Task $parent = null): void
-    {
-        $cursor = 0;
+            return;
+        }
+
         $message = '';
-        $footer = ($parent ? 'a Add subtask   ' : '').'j/k Scroll   Enter or q Back';
+        [$lines, $targets] = $this->taskLines($row);
+        $cursor = array_key_first($targets) ?? 0;
         while (true) {
-            echo $this->renderer->screen($title, $lines, $cursor, $message, [$footer], '', fn ($line) => $line);
+            $child = $targets[$cursor] ?? null;
+            $footer = $child
+                ? ($child->isComplete() ? 'x Reopen' : 'x Complete').'   e Rename   Enter Open   a Add subtask   j/k Select   q Back'
+                : 'a Add subtask   j/k Scroll   Enter or q Back';
+            echo $this->renderer->screen('Inspector', $lines, $cursor, $message, [$footer], '', fn ($line) => $line);
             $message = '';
             $key = KeyBindings::normalize(($this->readKey)());
-            if ($parent && $key === KeyBindings::ADD) {
-                $name = $this->renderer->ask('New subtask');
-                if ($name !== '') {
-                    try {
-                        $this->shell->addSubtask($parent, $name);
-                    } catch (ValidationException $error) {
-                        $message = $error->getMessage();
-
+            if (in_array($key, [KeyBindings::QUIT, "\033"], true) || ($key === KeyBindings::OPEN && ! $child)) {
+                return;
+            }
+            try {
+                if ($key === KeyBindings::ADD) {
+                    $name = $this->renderer->ask('New subtask');
+                    if ($name === '') {
                         continue;
                     }
-                    $parent->load('subtasks');
-                    $lines = $this->renderer->wrap(self::details($parent));
-                    $cursor = $lines->reverse()->search(fn ($line) => str_starts_with($line, '[ ] ')) ?: 0;
+                    $child = $this->shell->addSubtask($row, $name);
                     $message = 'Added subtask · '.$name;
+                } elseif ($child && $key === KeyBindings::COMPLETE) {
+                    $this->shell->toggleSubtask($row, $child);
+                } elseif ($child && $key === KeyBindings::RENAME) {
+                    $name = $this->renderer->ask('New title');
+                    if ($name === '') {
+                        continue;
+                    }
+                    $this->shell->renameSubtask($row, $child, $name);
+                } elseif ($child && $key === KeyBindings::OPEN) {
+                    $this->inspect($child);
+                } else {
+                    $cursor = $this->navigate($key, $cursor, $lines->count());
+
+                    continue;
                 }
+            } catch (ValidationException $error) {
+                $message = $error->getMessage();
 
                 continue;
             }
+            $row->load('subtasks');
+            [$lines, $targets] = $this->taskLines($row);
+            $cursor = collect($targets)->search(fn (Task $target) => $target->is($child)) ?: 0;
+        }
+    }
+
+    private function readLines(string $title, Collection $lines): void
+    {
+        $cursor = 0;
+        while (true) {
+            echo $this->renderer->screen($title, $lines, $cursor, '', ['j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
+            $key = KeyBindings::normalize(($this->readKey)());
             if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033", '?'], true)) {
                 return;
             }
@@ -163,7 +192,43 @@ class TaskBrowser
         }
     }
 
+    private function taskLines(Task $row): array
+    {
+        $lines = collect();
+        $targets = [];
+        foreach (self::parts($row) as $part) {
+            if ($part instanceof Task) {
+                foreach ($this->renderer->wrap(self::childLabel($part)) as $line) {
+                    $targets[$lines->count()] = $part;
+                    $lines->push($line);
+                }
+            } else {
+                if ($lines->isNotEmpty()) {
+                    $lines->push('');
+                }
+                $lines = $lines->concat($this->renderer->wrap($part));
+            }
+        }
+
+        return [$lines, $targets];
+    }
+
+    private static function childLabel(Task $task): string
+    {
+        return ($task->isComplete() ? '[x] ' : '[ ] ').$task->title;
+    }
+
     public static function details(Task|Idea|TodoList $row): string
+    {
+        $text = '';
+        foreach (self::parts($row) as $part) {
+            $text .= $part instanceof Task ? "\n".self::childLabel($part) : "\n\n".$part;
+        }
+
+        return ltrim($text);
+    }
+
+    private static function parts(Task|Idea|TodoList $row): array
     {
         $parts = [TaskShell::describe($row)];
         if ($row instanceof Idea) {
@@ -177,7 +242,8 @@ class TaskBrowser
             $notes = $row->noteEntries();
             $children = $row->subtasks;
             if ($children->isNotEmpty()) {
-                $parts[] = "Subtasks\n".$children->map(fn (Task $task) => ($task->isComplete() ? '[x] ' : '[ ] ').$task->title)->implode("\n");
+                $parts[] = 'Subtasks · '.$children->filter->isComplete()->count().'/'.$children->count();
+                array_push($parts, ...$children);
             }
         } else {
             $parts[] = $row->goal;
@@ -192,7 +258,7 @@ class TaskBrowser
             $parts[] = $note['title']."\n".($note['body'] ?? '');
         }
 
-        return implode("\n\n", array_filter($parts, fn ($part) => $part !== null && $part !== ''));
+        return array_filter($parts, fn ($part) => $part !== null && $part !== '');
     }
 
     public function palette(array $actions): ?string

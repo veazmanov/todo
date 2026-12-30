@@ -258,14 +258,14 @@ class Task extends Model
     }
 
     /** Recheck a displayed task inside the caller's write transaction. */
-    public function currentForUpdate(User $user): self
+    public function currentForUpdate(User $user, bool $allowCompleted = false): self
     {
         $current = $user->tasks()->lockForUpdate()->find($this->id);
         if (! $current) {
             throw new TaskUnavailableException('Task is no longer available.');
         }
 
-        if ($current->isComplete()) {
+        if (! $allowCompleted && $current->isComplete()) {
             throw new TaskUnavailableException('Task already completed. Reopen it before making changes.');
         }
 
