@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Terminal\KeyBindings;
+use App\Console\Terminal\PageHistory;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBrowser;
 use App\Console\Terminal\TaskShell;
@@ -177,4 +178,25 @@ test('only o creates tasks while projects and ideas retain a', function () {
     }
     expect(KeyBindings::commands(false, true, false)['a'])->toBe('New project');
     expect(KeyBindings::commands(true, false, false)['a'])->toBe('Add idea');
+});
+
+test('project tags are only shown on planning pages', function () {
+    $renderer = new Renderer(new Terminal);
+    $project = new TodoList(['name' => 'essays']);
+    $today = new TodoList(['name' => 'Today', 'system_key' => 'today']);
+    $task = (new Task(['title' => 'Draft']))->setRelation('project', $project)->setRelation('list', $today);
+    expect($renderer->render($project, collect([$task]), 0, ''))->toContain('Draft')->not->toContain('#essays');
+    expect($renderer->render($today, collect([$task]), 0, ''))->toContain('#essays');
+});
+
+test('page history traverses both directions and drops forward pages on a new branch', function () {
+    $history = new PageHistory;
+    $history->visit(['Today', 4]);
+    $history->visit(['Projects', 3]);
+    expect($history->back(['essays', 1]))->toBe(['Projects', 3]);
+    expect($history->back(['Projects', 3]))->toBe(['Today', 4]);
+    expect($history->back(['Today', 4]))->toBeNull();
+    expect($history->forward(['Today', 4]))->toBe(['Projects', 3]);
+    $history->visit(['Projects', 3]);
+    expect($history->forward(['Ideas', 0]))->toBeNull();
 });

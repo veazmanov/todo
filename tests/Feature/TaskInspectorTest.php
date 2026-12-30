@@ -177,3 +177,15 @@ test('undo refuses to overwrite a concurrent change or remove a new descendant',
     expect(fn () => $edits->undo())->toThrow(TaskChangedException::class);
     expect($parent->subtasks()->sole()->title)->toBe('Other session');
 });
+
+test('ctrl o and ctrl i retrace nested inspectors and preserve the parent selection', function () {
+    $user = User::factory()->create();
+    $parent = $user->inbox()->tasks()->create(['title' => 'Parent']);
+    $shell = new TaskShell($user);
+    $shell->addSubtask($parent->fresh(), 'First');
+    $child = $shell->addSubtask($parent->fresh(), 'Second');
+    $nested = $shell->addSubtask($child->fresh(), 'Nested');
+    inspectWithKeys($user, $parent, ['j', "\r", "\x0f", "\x09", 'x', "\x0f", 'x', 'q']);
+    expect($nested->fresh()->isComplete())->toBeTrue();
+    expect($child->fresh()->isComplete())->toBeTrue();
+});

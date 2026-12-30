@@ -6,12 +6,11 @@ use App\Models\Idea;
 use App\Models\Task;
 use App\Models\TodoList;
 use Closure;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class TaskBrowser
 {
-    public function __construct(private Renderer $renderer, private Closure $readKey, private TaskShell $shell, private ?Closure $withRawInput = null) {}
+    public function __construct(private Renderer $renderer, private Closure $readKey, private TaskShell $shell, private ?Closure $withRawInput = null, private PageHistory $history = new PageHistory) {}
 
     public function search(): void
     {
@@ -19,6 +18,7 @@ class TaskBrowser
         if ($query === '') {
             return;
         }
+        $this->history->branch();
         $this->results("Search · $query", fn () => $this->shell->search($query));
     }
 
@@ -29,13 +29,14 @@ class TaskBrowser
 
     public function reminders(NoteEditor $editor): void
     {
+        $this->history->branch();
         $this->results('Reminders', $this->shell->reminders(...), $editor);
     }
 
-    private function results(string $title, Closure $load, ?NoteEditor $editor = null): void
+    private function results(string $title, Closure $load, ?NoteEditor $editor = null, int $position = 0): void
     {
         $rows = $load();
-        $cursor = 0;
+        $cursor = min($position, max(0, $rows->count() - 1));
         $message = '';
         while (true) {
             $footer = $editor ? 'A AI   R Refresh' : 'R Refresh';
@@ -47,7 +48,17 @@ class TaskBrowser
                 $editor ? $this->reminderLabels() : TaskShell::describe(...));
             $message = '';
             $key = KeyBindings::normalize(($this->readKey)());
+            if ($key === KeyBindings::BACK) {
+                $this->history->remember(fn () => $this->results($title, $load, $editor, $cursor));
+
+                return;
+            }
+            if ($key === KeyBindings::FORWARD && $this->history->reopen()) {
+                $key = KeyBindings::REFRESH;
+            }
             if (in_array($key, [KeyBindings::QUIT, "\033"], true)) {
+                $this->history->branch();
+
                 return;
             }
             if ($key === '?') {
@@ -137,10 +148,10 @@ class TaskBrowser
             echo $this->renderer->screen($heading, $lines, $cursor, '',
                 ['Tab Next   q Back   j/k Scroll   [ ] Previous / next'], '', fn ($line) => $line);
             $key = KeyBindings::normalize(($this->readKey)());
-            if (in_array($key, ['q', '?', KeyBindings::OPEN, "\033"], true)) {
+            if (in_array($key, ['q', '?', KeyBindings::BACK, KeyBindings::OPEN, "\033"], true)) {
                 return;
             }
-            if (in_array($key, ["\t", ']', '[', "\033[C", "\033[D", "\033[Z"], true)) {
+            if (in_array($key, [KeyBindings::FORWARD, ']', '[', "\033[C", "\033[D", "\033[Z"], true)) {
                 $step = in_array($key, ['[', "\033[D", "\033[Z"], true) ? -1 : 1;
                 $page = ($page + $step + count($pages)) % count($pages);
                 $cursor = 0;
@@ -152,8 +163,14 @@ class TaskBrowser
 
     public function inspect(Task|Idea|TodoList $row): void
     {
+        $this->history->branch();
+        $this->openInspector($row);
+    }
+
+    private function openInspector(Task|Idea|TodoList $row, ?int $position = null): void
+    {
         if (! $row instanceof Task || $row->isComplete()) {
-            $this->readLines('Inspector', $this->renderer->wrap(self::details($row)));
+            $this->readLines($row, $position ?? 0);
 
             return;
         }
@@ -161,7 +178,7 @@ class TaskBrowser
         $edits = $this->shell->subtaskEdits($row);
         $message = '';
         [$lines, $targets] = $this->taskLines($row);
-        $cursor = array_key_first($targets) ?? 0;
+        $cursor = min($position ?? array_key_first($targets) ?? 0, max(0, $lines->count() - 1));
         while (true) {
             $child = $targets[$cursor] ?? null;
             $footer = $child
@@ -171,12 +188,21 @@ class TaskBrowser
                 ['NORMAL   o/O Insert   n Notes   ? Help   q Back', $footer], '', fn ($line) => $line);
             $message = '';
             $key = KeyBindings::normalize(($this->readKey)());
+            if ($key === KeyBindings::BACK) {
+                $this->rememberInspector($row, $cursor);
+
+                return;
+            }
             if (in_array($key, [KeyBindings::QUIT, "\033"], true) || ($key === KeyBindings::OPEN && ! $child)) {
+                $this->history->branch();
+
                 return;
             }
             $selected = $child?->id;
             try {
-                if ($key === KeyBindings::NOTES) {
+                if ($key === KeyBindings::FORWARD && $this->history->reopen()) {
+                    $row->load('subtasks');
+                } elseif ($key === KeyBindings::NOTES) {
                     $message = $this->shell->editNotes($row, $this->renderer);
                     $row->refresh();
                 } elseif ($key === '?') {
@@ -266,9 +292,16 @@ class TaskBrowser
         return $child?->id;
     }
 
-    private function readLines(string $title, Collection $lines): void
+    private function rememberInspector(Task|Idea|TodoList $row, int $cursor): void
     {
-        $cursor = 0;
+        $this->history->remember(fn () => $this->openInspector($this->shell->reload($row), $cursor));
+    }
+
+    private function readLines(Task|Idea|TodoList $row, int $cursor): void
+    {
+        $title = 'Inspector';
+        $lines = $this->renderer->wrap(self::details($row));
+        $cursor = min($cursor, max(0, $lines->count() - 1));
         while (true) {
             echo $this->renderer->screen($title, $lines, $cursor, '', ['? Help   j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
             $key = KeyBindings::normalize(($this->readKey)());
@@ -276,6 +309,11 @@ class TaskBrowser
                 $this->help(['j/k' => 'Scroll read-only details', 'Enter' => 'Back', 'q' => 'Back'], 'Inspector');
 
                 continue;
+            }
+            if ($key === KeyBindings::BACK) {
+                $this->rememberInspector($row, $cursor);
+
+                return;
             }
             if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033"], true)) {
                 return;

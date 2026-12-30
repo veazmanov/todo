@@ -36,6 +36,10 @@ final class KeyBindings
 
     public const TO_PROJECT = 'P';
 
+    public const BACK = 'Ctrl+O';
+
+    public const FORWARD = 'Ctrl+I';
+
     public const NEXT = 'j';
 
     public const PREVIOUS = 'k';
@@ -71,6 +75,8 @@ final class KeyBindings
             "\r", "\n" => self::OPEN,
             "\033[B" => self::NEXT,
             "\033[A" => self::PREVIOUS,
+            "\x0f" => self::BACK,
+            "\t" => self::FORWARD,
             default => $key,
         };
     }
@@ -78,6 +84,7 @@ final class KeyBindings
     public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false, bool $linked = false, bool $planning = false): array
     {
         $commands = [($ideas ? self::IDEA_GO : self::GO) => 'Go to project'];
+        $commands += [self::BACK => 'Back one page', self::FORWARD => 'Forward one page'];
         $commands += [self::AGENT => 'AI entry', self::REMINDERS => 'Open reminders'];
         foreach (self::VIEWS as $key => $target) {
             $commands[$key] = 'Open '.(is_string($target) ? ucfirst($target) : $target->label());

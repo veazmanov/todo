@@ -172,6 +172,17 @@ class TaskShell
         return 'Added '.self::describe($task).' · '.$task->list->name;
     }
 
+    public function reload(Task|Idea|TodoList $row): Task|Idea|TodoList
+    {
+        $query = match (true) {
+            $row instanceof Task => $this->user->tasks(),
+            $row instanceof Idea => $this->user->ideas(),
+            default => $this->user->todoLists(),
+        };
+
+        return $query->findOrFail($row->id);
+    }
+
     public function search(string $query): Collection
     {
         $matches = fn (array $parts) => mb_stripos(implode("\n", $parts), $query) !== false;

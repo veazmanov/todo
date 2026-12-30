@@ -25,6 +25,8 @@ final class ShortcutGuide
         return [
             'This view' => $navigation + $context + ['Ctrl+C/D' => 'Quit from the board'],
             'Navigation' => [
+                'Ctrl+O' => 'Back one page',
+                'Ctrl+I' => 'Forward one page (Tab)',
                 't' => 'Today', 'i' => 'Inbox', 'w' => 'This Week', 'p' => 'Projects',
                 'S' => 'Someday', 'd' => 'Ideas', 'r' => 'Reminders', 'R' => 'Refresh',
                 'g' => 'Find a project (G in Ideas)', 'q' => 'Quit from the board',
@@ -50,6 +52,7 @@ final class ShortcutGuide
                 'dd' => 'Dismiss child and descendants',
                 'u' => 'Undo edits in this inspector',
                 'n' => 'Edit the open task’s notes',
+                'Ctrl+O/I' => 'Back / forward',
                 'q Esc' => 'Back one level',
             ],
             'Typing' => [

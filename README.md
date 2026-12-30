@@ -176,6 +176,10 @@ prompt for text you prefer to keep out of shell history. Dates use Europe/Amster
 
 ## Terminal shortcuts
 
+Use Ctrl+O to go back and Ctrl+I (Tab) to go forward through lists, projects,
+search results, reminders and inspectors. Opening a new page clears forward
+history. Tab still cycles choices in pickers and help topics in the guide.
+
 With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive board.
 In Inbox, Today, This Week and Someday, use `j/k` to select and `J/K` to move
 the selected task down or up within its section. Use `o/O` to insert below or

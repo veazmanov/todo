@@ -37,7 +37,7 @@ class Renderer
             if ($row instanceof TodoList) {
                 return [$row->name, $row->open_project_tasks_count.' open'];
             }
-            $project = $list->system_key ? $row->project?->name : $list->name;
+            $project = $list->system_key ? $row->project?->name : null;
             $details = array_filter([
                 $row->blocked ? 'Blocked' : ($row->maybe_on ? 'Maybe' : ''),
                 $row->blocked || $list->system_key ? '' : $list->urgency($row),

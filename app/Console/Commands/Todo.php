@@ -7,6 +7,7 @@ use App\Console\Terminal\IdeaBoard;
 use App\Console\Terminal\IdeaScreen;
 use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\NoteEditor;
+use App\Console\Terminal\PageHistory;
 use App\Console\Terminal\ProjectPicker;
 use App\Console\Terminal\ProjectRenamer;
 use App\Console\Terminal\Renderer;
@@ -100,7 +101,8 @@ class Todo extends Command
     {
         $renderer = new Renderer($this->terminal);
         $editor = new NoteEditor($board, $renderer);
-        $browser = new TaskBrowser($renderer, $this->key(...), $shell, $this->withRawInput(...));
+        $history = new PageHistory;
+        $browser = new TaskBrowser($renderer, $this->key(...), $shell, $this->withRawInput(...), $history);
         $picker = new ProjectPicker($renderer, $this->key(...), $board);
         $ideaScreen = null;
         $archive = false;
@@ -141,6 +143,21 @@ class Todo extends Command
                         if ($key === null) {
                             continue;
                         }
+                    }
+                    $page = [$list, $archive, $ideaScreen, $cursor, $row?->id];
+                    if ($key === KeyBindings::BACK || $key === KeyBindings::FORWARD) {
+                        if ($key === KeyBindings::FORWARD && $history->reopen()) {
+                            $selected = $row?->id;
+                            break;
+                        }
+                        $target = $key === KeyBindings::BACK ? $history->back($page) : $history->forward($page);
+                        if (! $target) {
+                            $message = $key === KeyBindings::BACK ? 'No earlier page.' : 'No later page.';
+
+                            continue;
+                        }
+                        [$list, $archive, $ideaScreen, $cursor, $selected] = $target;
+                        break;
                     }
                     if (in_array($key, [KeyBindings::AGENT, KeyBindings::REMINDERS, KeyBindings::REFRESH], true)) {
                         if ($key === KeyBindings::AGENT) {
@@ -199,6 +216,9 @@ class Todo extends Command
                         $list = $view instanceof PlanningDestination ? $board->planning($view) : null;
                         $cursor = 0;
                     } elseif ($ideaScreen) {
+                        if (in_array($key, [KeyBindings::ARCHIVES, KeyBindings::SEARCH], true)) {
+                            $ideaScreen = clone $ideaScreen;
+                        }
                         $message = $ideaScreen->handle($key, $row, $cursor);
                     } elseif (! $list && $key === KeyBindings::ARCHIVES) {
                         $archive = ! $archive;
@@ -255,6 +275,12 @@ class Todo extends Command
                     } else {
                         continue;
                     }
+                    [$oldList, $oldArchive, $oldIdeas] = $page;
+                    if ($list?->id !== $oldList?->id || $archive !== $oldArchive
+                        || $ideaScreen?->archived() !== $oldIdeas?->archived()
+                        || $ideaScreen?->filter() !== $oldIdeas?->filter()) {
+                        $history->visit($page);
+                    }
                     break;
                 }
             } catch (TaskChangedException|TaskUnavailableException|InvalidTaskMoveException $error) {
@@ -282,7 +308,7 @@ class Todo extends Command
 
     private function withRawInput(callable $run): mixed
     {
-        $this->terminal->setTty('-icanon -echo -isig -ixon min 1 time 0');
+        $this->terminal->setTty('-icanon -echo -isig -ixon -iexten min 1 time 0');
         try {
             return $run($this->readKey(...));
         } finally {
