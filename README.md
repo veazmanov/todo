@@ -109,22 +109,20 @@ Copy bin/todo-remote to a directory on PATH on the Mac or Fedora host with
 a working `ssh hetzner` alias. On the application server the launcher runs
 directly. The launcher sends log output to stderr. No local database is needed.
 
-Use t for Today, i for Inbox, p for Projects, w for This Week and s for Someday/Maybe.
-Move the selected task with m (If time permits today), T (Today for sure), W (This Week), S (Someday/Maybe)
-or I (Inbox, or Not planned within its project). Subtasks move with it. Someday/Maybe holds postponed tasks indefinitely. Unfinished optional Today tasks return to Inbox or their project at Amsterdam midnight.
+The underlined letters show the shortcuts. Use `t` for Today, `i` for Inbox,
+`p` for Projects, `w` for This Week, uppercase `S` for Someday and `d` for Ideas.
+Press `s` for scheduling options. Subtasks move with their parent.
 
 Press `l` on a task to link it to a project. Type part of its name,
-then Enter to link the first match. Tab cycles through matches. Use `/` to
-start a search with a reserved key like j, k or q. Escape cancels. You can
-also browse with `j/k` and cancel with `q` before typing. Choose No project to unlink. Scheduled tasks keep their
+then Enter to link the first match. Tab cycles through matches. Escape cancels. Choose No project to unlink. Scheduled tasks keep their
 plan. Linking from Inbox files the task in its project. Unlinking an unplanned
 task returns it to Inbox. Subtasks follow their parent.
 
 Use j/k to navigate, Enter to open
 a project, a to add, e to rename, n to edit a note in remote Vim, x to complete,
-D to dismiss, r to refresh and q to exit. Dismissed tasks stay out of Done
+D to dismiss, R to refresh and q to exit. Dismissed tasks stay out of Done
 and are purged after 30 days. Dismissal asks for confirmation for tasks with
-subtasks. Press u once to undo the most recent completion or dismissal in this
+subtasks. Press u once to undo the most recent inline insert, rename, reorder, completion or dismissal in this
 terminal session, even from an empty task list. Closing the TUI ends undo history. The task list refreshes
 after writes and view changes. Use :wq to save or :q! to cancel. A failed
 note save leaves a private temporary draft on the server for recovery.
@@ -176,6 +174,11 @@ prompt for text you prefer to keep out of shell history. Dates use Europe/Amster
 ## Terminal shortcuts
 
 With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive board.
+In Inbox, Today, This Week and Someday, use `j/k` to select and `J/K` to move
+the selected task down or up within its section. Use `o/O` to insert below or
+above and `e/E` to edit from the start or end. Enter saves and continues on
+a new line. Escape saves and exits. Ctrl+C cancels the current line.
+
 Press Enter to inspect a task. Its project appears beside its title as `#Project`.
 Press `n` to edit the open task’s notes in Vim. To edit a child’s notes, open
 that child with Enter first. Save with `:wq` or discard with `:q!`.

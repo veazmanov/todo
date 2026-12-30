@@ -11,6 +11,7 @@ use App\Console\Terminal\ProjectPicker;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
 use App\Console\Terminal\TaskBrowser;
+use App\Console\Terminal\TaskLineInput;
 use App\Console\Terminal\TaskShell;
 use App\Enums\PlanningDestination;
 use App\Exceptions\InvalidTaskMoveException;
@@ -123,6 +124,7 @@ class Todo extends Command
                             selected: $row !== null,
                             archive: $ideaScreen?->archived() ?? false,
                             linked: (bool) $row?->project_id,
+                            planning: (bool) $list?->system_key,
                         );
                         if ($key === '?') {
                             $browser->help($commands);
@@ -170,6 +172,10 @@ class Todo extends Command
 
                         continue;
                     }
+                    if ($list?->system_key && (in_array($key, ['o', 'O'], true) || ($row && in_array($key, ['e', 'E'], true)))) {
+                        $selected = $this->withRawInput(fn ($read) => (new TaskLineInput($renderer, $read))->planning($board, $list, $rows, $cursor, $key));
+                        break;
+                    }
                     if ($key === ($ideaScreen ? KeyBindings::IDEA_GO : KeyBindings::GO)) {
                         $project = $picker->go();
                         if (! $project) {
@@ -187,7 +193,7 @@ class Todo extends Command
                         $message = $ideaScreen->handle($key, $row, $cursor);
                     } elseif ($key === KeyBindings::UNDO) {
                         $restored = $board->undo();
-                        $message = $restored ? 'Restored '.$restored->title : 'Nothing to undo.';
+                        $message = $restored ? 'Undone · '.$restored->title : 'Nothing to undo.';
                         if ($restored && $list) {
                             $selected = $restored->id;
                         }
@@ -205,6 +211,9 @@ class Todo extends Command
                             $board->add($list, $title);
                             $message = 'Added '.$title;
                         }
+                    } elseif ($row instanceof Task && $list?->system_key && isset(KeyBindings::REORDER[$key])) {
+                        $selected = $row->id;
+                        $board->reorder($list, $rows, $cursor, KeyBindings::REORDER[$key]);
                     } elseif ($row instanceof Task && $key === KeyBindings::LINK) {
                         $message = $picker->choose($row, $board->projects(), $board->link(...));
                         $selected = $row->id;

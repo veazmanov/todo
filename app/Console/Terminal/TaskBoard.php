@@ -5,6 +5,7 @@ namespace App\Console\Terminal;
 use App\Actions\CreateProject;
 use App\Actions\CreateTask;
 use App\Actions\MoveTask;
+use App\Actions\ReorderRows;
 use App\Actions\SaveTask;
 use App\Actions\ToggleTaskCompletion;
 use App\Enums\PlanningDestination;
@@ -21,8 +22,7 @@ use Illuminate\Validation\ValidationException;
 
 class TaskBoard
 {
-    /** @var array{after: Task, before: ?array, descendants: list<int>}|null */
-    private ?array $undo = null;
+    private ?\Closure $undo = null;
 
     public function __construct(
         private User $user,
@@ -58,6 +58,77 @@ class TaskBoard
     private function ownedList(TodoList $list): TodoList
     {
         return $this->user->todoLists()->whereNull('finished_at')->findOrFail($list->id);
+    }
+
+    private function planningRows(TodoList $list, Collection $shown): Collection
+    {
+        if (! $list->system_key) {
+            throw new InvalidTaskMoveException('Reordering requires a planning list.');
+        }
+        $rows = $list->openTasks()->lockForUpdate()->get()->sortBy(fn ($task) => (bool) $task->maybe_on)->keyBy('id');
+        if ($rows->keys()->all() !== $shown->pluck('id')->all()
+            || $rows->pluck('maybe_on')->all() !== $shown->pluck('maybe_on')->all()) {
+            throw new TaskChangedException('List changed. Review the refreshed order and try again.');
+        }
+
+        return $rows;
+    }
+
+    public function reorder(TodoList $list, Collection $shown, int $cursor, int $step): void
+    {
+        $other = $cursor + $step;
+        if (! isset($shown[$cursor], $shown[$other]) || abs($step) !== 1) {
+            return;
+        }
+        if ((bool) $shown[$cursor]->maybe_on !== (bool) $shown[$other]->maybe_on) {
+            throw new InvalidTaskMoveException('Use sm or st to switch sections.');
+        }
+        $this->undo = DB::transaction(function () use ($list, $shown, $cursor, $other) {
+            $rows = $this->planningRows($this->ownedList($list), $shown);
+            $pair = $rows->only([$shown[$cursor]->id, $shown[$other]->id]);
+            (new ReorderRows)($pair, $pair->keys()->reverse()->values()->all());
+            $after = $rows->get($shown[$cursor]->id);
+            $neighbor = $rows->get($shown[$other]->id);
+
+            return function () use ($after, $neighbor) {
+                $task = $after->currentForUpdate($this->user);
+                $other = $neighbor->currentForUpdate($this->user);
+                (new ReorderRows)(collect([$task, $other])->keyBy('id'), collect([$task, $other])->sortByDesc('position')->pluck('id')->all());
+
+                return $task;
+            };
+        });
+    }
+
+    public function insert(TodoList $list, Collection $shown, int $cursor, bool $above, string $title): Task
+    {
+        $created = DB::transaction(function () use ($list, $shown, $cursor, $above, $title) {
+            $list = $this->ownedList($list);
+            $rows = $this->planningRows($list, $shown);
+            $anchor = $shown->get($cursor);
+            $maybe = (bool) $anchor?->maybe_on;
+            $section = $rows->filter(fn ($row) => (bool) $row->maybe_on === $maybe);
+            $ids = $section->keys()->all();
+            $offset = $anchor ? array_search($anchor->id, $ids, true) + ($above ? 0 : 1) : 0;
+            $task = ($this->create)($list, ['title' => $this->title($title)], maybe: $maybe);
+            array_splice($ids, $offset, 0, [$task->id]);
+            // This Week shifts existing positions when creating at the top.
+            $current = $list->openTasks()->whereIn('id', $ids)->get()->keyBy('id');
+            (new ReorderRows)($current, $ids);
+
+            return $task->refresh();
+        });
+        $this->undo = function () use ($created) {
+            $task = $created->currentForUpdate($this->user);
+            if ($task->subtasks()->exists()) {
+                throw new TaskChangedException('Cannot undo creation of a task with subtasks.');
+            }
+            $task->delete();
+
+            return $task;
+        };
+
+        return $created;
     }
 
     public function add(TodoList $list, string $title): void
@@ -102,7 +173,17 @@ class TaskBoard
 
     public function rename(Task $task, string $title): void
     {
-        $this->change($task, fn (Task $current) => ($this->save)($current, ['title' => $this->title($title)]));
+        $this->undo = DB::transaction(function () use ($task, $title) {
+            $current = $task->currentForUpdate($this->user);
+            ($this->save)($current, ['title' => $this->title($title)]);
+
+            return function () use ($task, $current) {
+                $checked = $current->currentForUpdate($this->user);
+                ($this->save)($checked, ['title' => $task->title]);
+
+                return $checked;
+            };
+        });
     }
 
     public function createProject(string $name): TodoList
@@ -169,32 +250,31 @@ class TaskBoard
                 ($this->toggle)($task);
             }
 
-            return ['after' => $task->refresh(), 'before' => $before, 'descendants' => $descendants];
+            $after = $task->refresh();
+
+            return function () use ($after, $before, $descendants) {
+                $task = Task::withTrashed()->whereHas('list', fn ($query) => $query->whereBelongsTo($this->user))->lockForUpdate()->find($after->id);
+                if (! $task || $task->getRawOriginal() !== $after->getRawOriginal()) {
+                    throw new TaskChangedException('Cannot undo. The task changed or is no longer available.');
+                }
+                if ($before !== null) {
+                    $task->restoreCompletion($before);
+                } else {
+                    $task->undismiss($descendants);
+                }
+
+                return $task;
+            };
         });
     }
 
     public function undo(): ?Task
     {
-        $undo = $this->undo;
-        if (! $undo) {
+        if (! $this->undo) {
             return null;
         }
 
-        $restored = DB::transaction(function () use ($undo) {
-            $after = $undo['after'];
-            $task = Task::withTrashed()->whereHas('list', fn ($query) => $query->whereBelongsTo($this->user))->lockForUpdate()->find($after->id);
-            if (! $task || $task->getRawOriginal() !== $after->getRawOriginal()) {
-                throw new TaskChangedException('Cannot undo. The task changed or is no longer available.');
-            }
-
-            if ($undo['before'] !== null) {
-                $task->restoreCompletion($undo['before']);
-            } else {
-                $task->undismiss($undo['descendants']);
-            }
-
-            return $task;
-        });
+        $restored = DB::transaction($this->undo);
         $this->undo = null;
 
         return $restored;

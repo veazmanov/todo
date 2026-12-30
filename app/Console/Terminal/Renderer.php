@@ -22,6 +22,9 @@ class Renderer
         if ($rows->isNotEmpty()) {
             $actions += $projects ? ['Enter' => 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete'];
         }
+        if ($list?->system_key && $rows->count() > 1) {
+            $actions['J/K'] = 'Move';
+        }
         $actions += ['g' => 'Go to', KeyBindings::AGENT => 'AI', KeyBindings::REMINDERS => 'Reminders', '?' => 'Help', 'q' => 'Quit'];
 
         return $this->screen($title, $rows, $cursor, $message, $actions, $list ? 'No open tasks' : 'No open projects', function ($row) use ($list) {
@@ -134,6 +137,13 @@ class Renderer
     public function clean(string $value): string
     {
         return mb_strimwidth(preg_replace('/\p{Cc}/u', ' ', $value) ?? '', 0, max(2, $this->terminal->cols() - 1), '…');
+    }
+
+    public function confirmDismissKey(callable $read): bool
+    {
+        echo "\r\033[K  d · press d again to dismiss, Esc to cancel";
+
+        return $read() === 'd';
     }
 
     public function ask(string $label, string $hint = 'blank cancels'): string

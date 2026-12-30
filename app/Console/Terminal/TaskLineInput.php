@@ -2,20 +2,51 @@
 
 namespace App\Console\Terminal;
 
+use App\Models\TodoList;
 use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /** Edits a single logical line. Enter commits it and opens the next line. */
-final class SubtaskInput
+final class TaskLineInput
 {
     public function __construct(private Renderer $renderer, private Closure $readKey) {}
 
-    public function line(Collection $lines, int $index, string $text, bool $append, callable $commit): bool
+    public function planning(TaskBoard $board, TodoList $list, Collection $rows, int $cursor, string $key): ?int
+    {
+        $editing = in_array($key, ['e', 'E'], true);
+        $above = $key === 'O';
+        $selected = $rows->get($cursor)?->id;
+        do {
+            $lines = $rows->map(fn ($task) => $task->title.($task->project ? '  #'.$task->project->name : '').($task->maybe_on ? ' · Maybe' : ''));
+            $index = $editing || $above || $rows->isEmpty() ? $cursor : $cursor + 1;
+            $lines->splice($index, $editing ? 1 : 0, ['']);
+            $next = $this->line($lines, $index, $editing ? $rows[$cursor]->title : '', $key === 'E',
+                function ($text) use ($board, $list, $rows, $cursor, $editing, $above, &$selected) {
+                    if ($editing) {
+                        if ($text !== $rows[$cursor]->title) {
+                            $board->rename($rows[$cursor], $text);
+                        }
+                    } else {
+                        $selected = $board->insert($list, $rows, $cursor, $above, $text)->id;
+                    }
+                }, $list->name);
+            if (! $next) {
+                break;
+            }
+            $rows = $board->rows($list);
+            $cursor = $rows->search(fn ($row) => $row->id === $selected);
+            $editing = $above = false;
+        } while ($cursor !== false);
+
+        return $selected;
+    }
+
+    public function line(Collection $lines, int $index, string $text, bool $append, callable $commit, string $heading = 'Inspector'): bool
     {
         $cursor = $append ? mb_strlen($text) : 0;
         $error = '';
-        $screen = $this->renderer->screen('Inspector', $lines, $index, '', ['INSERT   Enter Next   Esc Finish   Ctrl+C Cancel'], '', fn ($line) => $line);
+        $screen = $this->renderer->screen($heading, $lines, $index, '', ['INSERT   Enter Next   Esc Finish   Ctrl+C Cancel'], '', fn ($line) => $line);
         echo $screen,"\033[?25h";
         $buffer = '';
         try {

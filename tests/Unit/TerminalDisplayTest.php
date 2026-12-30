@@ -116,3 +116,11 @@ test('long task titles leave room for the project label and progress on narrow s
     expect($plain)->toContain('…  #hpsII', '1/3');
     expect(mb_strwidth($plain))->toBe(38);
 });
+
+test('navigation underlines the real shortcut letters including the d inside Ideas', function () {
+    $tabs = (new TerminalFrame(80))->tabs('ideas');
+    preg_match_all('/\x1b\[1;4;[0-9;]+m(.)/u', $tabs, $matches);
+    expect($matches[1])->toBe(['T', 'I', 'W', 'P', 'S', 'd']);
+    expect(KeyBindings::VIEWS['d'])->toBe('ideas');
+    expect(KeyBindings::VIEWS['i'])->toBe(PlanningDestination::Inbox);
+});

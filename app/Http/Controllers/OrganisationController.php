@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ReorderRows;
 use App\Models\Task;
 use App\Models\TodoList;
 use Carbon\CarbonInterface;
@@ -48,11 +49,7 @@ class OrganisationController extends Controller
             sort($requested);
             abort_unless($rows->keys()->sort()->values()->all() === $requested, 409);
 
-            // Preserve slots held by completed and scheduled tasks.
-            $positions = $rows->pluck('position')->sort()->values();
-            foreach ($ids as $index => $id) {
-                $rows[(int) $id]->update(['position' => $positions[$index]]);
-            }
+            (new ReorderRows)($rows, $ids);
         });
 
         return response()->noContent();

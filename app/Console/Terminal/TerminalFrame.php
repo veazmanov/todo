@@ -44,9 +44,17 @@ final class TerminalFrame
     public function tabs(string $section): string
     {
         $tabs = ['today' => 'Today', 'inbox' => 'Inbox', 'this-week' => 'Week', 'projects' => 'Projects', 'someday' => 'Someday', 'ideas' => 'Ideas'];
+        $keys = [];
+        foreach (KeyBindings::VIEWS as $key => $view) {
+            $keys[is_string($view) ? $view : $view->value] = $key;
+        }
         $labels = [];
         foreach ($tabs as $id => $label) {
-            $labels[] = $id === $section ? $this->paint(self::ACCENT, '• '.$label) : $this->paint(self::MUTED, $label);
+            $style = $id === $section ? self::ACCENT : self::MUTED;
+            $offset = stripos($label, $keys[$id]);
+            $labels[] = $this->paint($style, ($id === $section ? '• ' : '').substr($label, 0, $offset))
+                .$this->paint('1;4;38;2;122;218;208', $label[$offset])
+                .$this->paint($style, substr($label, $offset + 1));
         }
 
         return implode($this->width >= 54 ? '   ' : '  ', $labels);

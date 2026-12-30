@@ -8,6 +8,8 @@ final class KeyBindings
 {
     public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek, 'S' => PlanningDestination::Someday, 'd' => 'ideas'];
 
+    public const REORDER = ['J' => 1, 'K' => -1];
+
     public const SCHEDULE = 's';
 
     public const MOVES = ['st' => PlanningDestination::Today, 'sw' => PlanningDestination::ThisWeek, 'sm' => PlanningDestination::Maybe, 'ss' => PlanningDestination::Someday, 'si' => PlanningDestination::Inbox];
@@ -71,7 +73,7 @@ final class KeyBindings
         };
     }
 
-    public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false, bool $linked = false): array
+    public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false, bool $linked = false, bool $planning = false): array
     {
         $commands = [($ideas ? self::IDEA_GO : self::GO) => 'Go to project'];
         $commands += [self::AGENT => 'AI entry', self::REMINDERS => 'Open reminders'];
@@ -92,11 +94,17 @@ final class KeyBindings
                 }
             }
         } else {
-            $commands[self::UNDO] = 'Undo last dismissal or completion';
+            $commands[self::UNDO] = 'Undo last edit, dismissal or completion';
+            if ($planning) {
+                $commands += ['o' => 'Insert below', 'O' => 'Insert above'];
+            }
             $commands[self::ADD] = $projects ? 'New project' : 'Add task';
             if ($selected) {
                 $commands[self::OPEN] = $projects ? 'Open selected project' : 'Inspect task';
                 if (! $projects) {
+                    if ($planning) {
+                        $commands += ['J' => 'Move down', 'K' => 'Move up', 'E' => 'Append to title'];
+                    }
                     foreach (self::scheduleLabels($linked) as $key => $label) {
                         $commands[$key] = 'Schedule · '.$label;
                     }
@@ -105,7 +113,7 @@ final class KeyBindings
             }
         }
         if ($selected && ! $projects) {
-            $commands += [self::LINK => 'Choose list / project', self::NOTES => 'Edit notes', self::RENAME => 'Rename'];
+            $commands += [self::LINK => 'Choose list / project', self::NOTES => 'Edit notes', self::RENAME => $planning ? 'Edit title inline' : 'Rename'];
         }
 
         return $commands + [self::REFRESH => 'Refresh', self::QUIT => 'Quit'];

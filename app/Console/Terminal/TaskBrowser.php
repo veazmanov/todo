@@ -189,11 +189,10 @@ class TaskBrowser
                         continue;
                     }
                     $edits->rename($child, $name);
-                } elseif ($child && in_array($key, ['J', 'K'], true)) {
-                    $edits->move($child, $key === 'J' ? 1 : -1);
+                } elseif ($child && isset(KeyBindings::REORDER[$key])) {
+                    $edits->move($child, KeyBindings::REORDER[$key]);
                 } elseif ($child && $key === 'd') {
-                    echo "\r\033[K  d · press d again to dismiss";
-                    if (($this->readKey)() !== 'd') {
+                    if (! $this->renderer->confirmDismissKey($this->readKey)) {
                         continue;
                     }
                     $nested = $child->subtasks()->exists();
@@ -223,7 +222,7 @@ class TaskBrowser
 
     private function insertMode(Task $parent, ?Task $child, string $key, SubtaskEdits $edits, Closure $read): ?int
     {
-        $input = new SubtaskInput($this->renderer, $read);
+        $input = new TaskLineInput($this->renderer, $read);
         $editing = in_array($key, ['i', 'A'], true);
         $above = $key === 'O';
         do {
