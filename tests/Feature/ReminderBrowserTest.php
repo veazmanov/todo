@@ -6,6 +6,7 @@ use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
 use App\Console\Terminal\TaskBrowser;
 use App\Console\Terminal\TaskShell;
+use App\Enums\PlanningDestination;
 use App\Models\User;
 use Laravel\Prompts\Terminal;
 
@@ -89,4 +90,17 @@ test('notes open for the selected reminder and the inspector reloads its edited 
         $screen = ob_get_clean();
     }
     expect($screen)->toContain('n Notes', 'Note saved.', 'Inspector', 'New reminder note');
+});
+
+test('future reminders show when they enter Today until midnight in Amsterdam', function () {
+    $this->travelTo(now('UTC')->setDate(2027, 1, 28)->setTime(22, 59, 59));
+    $user = User::factory()->create();
+    $list = $user->planningList(PlanningDestination::Today);
+    $task = $list->tasks()->create(['title' => 'Review backups', 'remind_on' => '2027-01-29']);
+    $board = new TaskBoard($user);
+    expect($board->rows($list))->toBeEmpty();
+    expect(TaskBrowser::details($task))->toContain('Appears in Today on Fri 29 Jan 2027')->not->toContain('List · Today');
+    $this->travel(1)->second();
+    expect($board->rows($list)->sole()->id)->toBe($task->id);
+    expect(TaskBrowser::details($task))->toContain('List · Today')->not->toContain('Appears in');
 });

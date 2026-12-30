@@ -336,7 +336,9 @@ class TaskBrowser
             $parts[] = $row->notes;
             $notes = [];
         } elseif ($row instanceof Task) {
-            $parts[] = 'List · '.$row->list->name;
+            $parts[] = ! $row->isComplete() && $row->remind_on && $row->remind_on > Task::today()
+                ? 'Appears in '.$row->list->name.' on '.(new \DateTimeImmutable($row->remind_on))->format('D j M Y')
+                : 'List · '.$row->list->name;
             $parts[] = $row->blocked_reason;
             $parts[] = $row->url;
             $notes = $row->noteEntries();
