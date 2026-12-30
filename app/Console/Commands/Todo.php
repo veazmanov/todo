@@ -116,8 +116,26 @@ class Todo extends Command
                     $message = '';
                     $key = KeyBindings::normalize($this->key());
                     $row = $rows->get($cursor);
-                    if ($key === KeyBindings::PALETTE) {
-                        $key = $browser->palette(KeyBindings::commands($ideaScreen !== null, ! $ideaScreen && ! $list, $row !== null, $ideaScreen?->archived() ?? false));
+                    if ($key === '?' || $key === KeyBindings::PALETTE) {
+                        $commands = KeyBindings::commands(
+                            ideas: $ideaScreen !== null,
+                            projects: ! $ideaScreen && ! $list,
+                            selected: $row !== null,
+                            archive: $ideaScreen?->archived() ?? false,
+                            linked: (bool) $row?->project_id,
+                        );
+                        if ($key === '?') {
+                            $browser->help($commands);
+
+                            continue;
+                        }
+                        $key = $browser->palette($commands);
+                        if ($key === null) {
+                            continue;
+                        }
+                    }
+                    if ($key === KeyBindings::SCHEDULE && $row instanceof Task) {
+                        $key = $browser->schedule($row);
                         if ($key === null) {
                             continue;
                         }

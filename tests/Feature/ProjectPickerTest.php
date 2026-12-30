@@ -4,6 +4,7 @@ use App\Console\Terminal\IdeaBoard;
 use App\Console\Terminal\ProjectPicker;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
+use App\Enums\PlanningDestination;
 use App\Models\User;
 use Laravel\Prompts\Terminal;
 
@@ -51,3 +52,15 @@ test('a failed link rolls back creation', function () {
     expect(fn () => $picker->choose($task, $board->projects(), fn () => throw new RuntimeException('Link failed')))->toThrow(RuntimeException::class, 'Link failed');
     expect($user->openProjects()->count())->toBe(0);
 });
+
+test('list search accepts navigation letters as the first character and preserves scheduling', function (string $name) {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $project = $board->createProject($name);
+    $today = $board->planning(PlanningDestination::Today);
+    $task = $today->tasks()->create(['title' => 'Draft'])->refresh();
+    $picker = projectPickerFor($board, $name[0]."\r");
+    expect($picker->choose($task, $board->projects(), $board->link(...)))->toBe("Linked to $name");
+    expect($task->fresh()->project_id)->toBe($project->id);
+    expect($task->fresh()->todo_list_id)->toBe($today->id);
+})->with(['journal', 'kitchen', 'quotes']);

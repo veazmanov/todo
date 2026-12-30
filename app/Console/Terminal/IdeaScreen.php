@@ -30,7 +30,13 @@ class IdeaScreen
             $title .= ' / '.$this->search;
         }
 
-        return $this->renderer->screen($title, $rows, $cursor, $message, KeyBindings::ideaActions($this->archive),
+        $actions = $this->archive ? ['Z' => 'Active'] : ['a' => 'Add idea'];
+        if ($rows->isNotEmpty()) {
+            $actions += ['g' => 'Tags', 'l' => 'Link'];
+        }
+        $actions += ['G' => 'Go to', '?' => 'Help', 'q' => 'Quit'];
+
+        return $this->renderer->screen($title, $rows, $cursor, $message, $actions,
             $this->search !== '' ? 'No matches' : ($this->archive ? 'No archived ideas' : 'No ideas yet'),
             function (Idea $idea) {
                 $label = $idea->title;
@@ -45,7 +51,7 @@ class IdeaScreen
                 }
 
                 return $label;
-            }, ideas: true);
+            }, section: 'ideas');
     }
 
     public function handle(string $key, ?Idea $idea, int &$cursor): string

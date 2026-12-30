@@ -6,9 +6,11 @@ use App\Enums\PlanningDestination;
 
 final class KeyBindings
 {
-    public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek, 's' => PlanningDestination::Someday, 'd' => 'ideas'];
+    public const VIEWS = ['t' => PlanningDestination::Today, 'i' => PlanningDestination::Inbox, 'p' => 'projects', 'w' => PlanningDestination::ThisWeek, 'S' => PlanningDestination::Someday, 'd' => 'ideas'];
 
-    public const MOVES = ['m' => PlanningDestination::Maybe, 'W' => PlanningDestination::ThisWeek, 'T' => PlanningDestination::Today, 'I' => PlanningDestination::Inbox, 'S' => PlanningDestination::Someday];
+    public const SCHEDULE = 's';
+
+    public const MOVES = ['st' => PlanningDestination::Today, 'sw' => PlanningDestination::ThisWeek, 'sm' => PlanningDestination::Maybe, 'ss' => PlanningDestination::Someday, 'si' => PlanningDestination::Inbox];
 
     public const SEARCH = '/';
 
@@ -54,18 +56,6 @@ final class KeyBindings
 
     public const QUIT = 'q';
 
-    public static function ideaActions(bool $archive): array
-    {
-        $browse = self::NEXT.'/'.self::PREVIOUS.' Select  '.self::SEARCH.' Search  '.self::ARCHIVES.($archive ? ' Show active' : ' Show archived');
-        $edit = self::RENAME.' Rename  '.self::NOTES.' Notes  '.self::TAGS.' Tags  '.self::LINK.' Link';
-        $promote = self::TO_TASK.' To task  '.self::TO_PROJECT.' To project';
-
-        return [
-            $browse.($archive ? '' : '  '.self::ADD.' Add').'  '.self::ARCHIVE.($archive ? ' Restore' : ' Archive'),
-            $edit.($archive ? '' : '  '.$promote),
-        ];
-    }
-
     public static function normalize(string|false $key): string
     {
         return match ($key) {
@@ -75,7 +65,7 @@ final class KeyBindings
         };
     }
 
-    public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false): array
+    public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false, bool $linked = false): array
     {
         $commands = [($ideas ? self::IDEA_GO : self::GO) => 'Go to project'];
         foreach (self::VIEWS as $key => $target) {
@@ -100,50 +90,29 @@ final class KeyBindings
             if ($selected) {
                 $commands[self::OPEN] = $projects ? 'Open selected project' : 'Inspect task';
                 if (! $projects) {
-                    foreach (self::MOVES as $key => $destination) {
-                        $commands[$key] = 'Move to '.$destination->label();
+                    foreach (self::scheduleLabels($linked) as $key => $label) {
+                        $commands[$key] = 'Schedule · '.$label;
                     }
                     $commands += [self::COMPLETE => 'Complete task', self::DISMISS => 'Dismiss task'];
                 }
             }
         }
         if ($selected && ! $projects) {
-            $commands += [self::LINK => 'Assign project', self::NOTES => 'Edit notes', self::RENAME => 'Rename'];
+            $commands += [self::LINK => 'Choose list / project', self::NOTES => 'Edit notes', self::RENAME => 'Rename'];
         }
 
         return $commands + [self::REFRESH => 'Refresh', self::QUIT => 'Quit'];
     }
 
-    public static function navigation(bool $ideas = false): string
-    {
-        $labels = self::labels(self::VIEWS);
-        $labels[] = ($ideas ? self::IDEA_GO : self::GO).' Go to';
-        $labels[] = self::QUIT.' Quit';
-        $labels[] = self::REFRESH.' Refresh';
-
-        return implode(' ', $labels);
-    }
-
-    public static function actions(bool $projects): string
-    {
-        $select = ' '.self::NEXT.'/'.self::PREVIOUS.' Select   ';
-
-        return $select.($projects ? self::ADD.' New project   '.self::OPEN.' Open project   '.self::UNDO.' Undo' : implode('  ', [
-            self::ADD.' Add', self::RENAME.' Rename', self::NOTES.' Notes', self::LINK.' Link', self::COMPLETE.' Complete', self::DISMISS.' Dismiss', self::UNDO.' Undo',
-        ]));
-    }
-
-    public static function moves(bool $inProject): string
-    {
-        return ' Move  '.implode(' ', self::labels(self::MOVES, $inProject));
-    }
-
-    private static function labels(array $bindings, bool $inProject = false): array
+    public static function scheduleLabels(bool $linked): array
     {
         $labels = [];
-        foreach ($bindings as $key => $target) {
-            $name = is_string($target) ? ucfirst($target) : $target->label($inProject);
-            $labels[] = "$key $name";
+        foreach (self::MOVES as $keys => $destination) {
+            $labels[$keys] = match ($destination) {
+                PlanningDestination::Maybe => 'Maybe · if time permits today',
+                PlanningDestination::Someday => 'Someday',
+                default => $destination->label($linked),
+            };
         }
 
         return $labels;

@@ -12,56 +12,83 @@ class Renderer
 
     public function render(?TodoList $list, Collection $rows, int $cursor, string $message): string
     {
-        $footer = [KeyBindings::actions(projects: $list === null)];
-        if ($list) {
-            $footer[] = KeyBindings::moves((bool) $rows->get($cursor)?->project_id);
+        $projects = ! $list;
+        $section = $list?->system_key ?? 'projects';
+        $title = $list?->name ?? 'Projects';
+        if ($list && ! $list->system_key) {
+            $title = 'Projects / '.$title;
         }
+        $actions = ['a' => $projects ? 'New project' : 'Add task'];
+        if ($rows->isNotEmpty()) {
+            $actions += $projects ? ['Enter' => 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete'];
+        }
+        $actions += ['g' => 'Go to', '?' => 'Help', 'q' => 'Quit'];
 
-        return $this->screen($list?->name ?? 'Projects', $rows, $cursor, $message, $footer, $list ? 'No open tasks' : 'No open projects', function ($row) use ($list) {
+        return $this->screen($title, $rows, $cursor, $message, $actions, $list ? 'No open tasks' : 'No open projects', function ($row) use ($list) {
             if ($row instanceof TodoList) {
-                $label = "$row->name  ($row->open_project_tasks_count)";
-            } else {
-                $context = $list->system_key ? $row->project?->name : $list->urgency($row);
-                $label = ($row->blocked ? '[blocked] ' : '').($row->maybe_on ? '[if time permits] ' : '').$row->title;
-                $label .= $row->subtasks_count ? "  $row->done_count/$row->subtasks_count" : '';
-                $label .= $context ? "   · $context" : '';
+                return [$row->name, $row->open_project_tasks_count.' open'];
             }
+            $context = $list->system_key ? $row->project?->name : $list->urgency($row);
+            $details = array_filter([
+                $row->blocked ? 'Blocked' : ($row->maybe_on ? 'Maybe' : ''),
+                $row->blocked && ! $list->system_key ? '' : $context,
+                $row->subtasks_count ? "$row->done_count/$row->subtasks_count" : '',
+                $row->remind_on,
+            ]);
 
-            return $label;
-        });
+            return [$row->title, implode(' · ', $details), (bool) $row->remind_on];
+        }, section: $section);
     }
 
-    public function screen(string $title, Collection $rows, int $cursor, string $message, array $footer, string $empty, callable $labelFor, bool $ideas = false): string
+    public function screen(string $title, Collection $rows, ?int $cursor, string $message, array $footer, string $empty, callable $labelFor, ?string $section = null): string
     {
         $this->terminal->initDimensions();
-        $height = max(1, $this->terminal->lines() - 7);
-        $start = max(0, $cursor - $height + 1);
-        $position = $rows->isEmpty() ? 0 : $cursor + 1;
-        $lines = [
-            "\033[1;36m".$this->clean(" TODO   /   $title    $position/{$rows->count()}")."\033[0m",
-            $this->clean(KeyBindings::navigation($ideas)),
-            '',
-        ];
-        foreach ($rows->slice($start, $height) as $i => $row) {
+        $height = max(1, $this->terminal->lines());
+        $frame = new TerminalFrame(max(4, $this->terminal->cols() - 4));
+        $lines = [$frame->heading($title)];
+        if ($section && $height >= 8 && $frame->width >= 49) {
+            $lines[] = $frame->tabs($section);
+        }
+        if ($height >= 7 && ($cursor !== null || $height >= 10)) {
+            $lines[] = $frame->rule();
+        }
+        if ($height >= 13 && $cursor !== null) {
+            $lines[] = '';
+        }
+        $bottom = [];
+        if ($message !== '' && ($cursor !== null || $height >= 8)) {
+            $bottom[] = $frame->muted($message);
+        }
+        if ($height >= 8 && ($cursor !== null || $height >= 10)) {
+            $bottom[] = $frame->rule();
+        }
+        if ($section) {
+            $bottom[] = $frame->shortcuts($footer);
+        } else {
+            foreach (array_filter($footer) as $hint) {
+                $bottom[] = $frame->muted(trim($hint));
+            }
+        }
+        $capacity = max(1, $height - count($lines) - count($bottom));
+        $start = max(0, ($cursor ?? 0) - $capacity + 1);
+        foreach ($rows->slice($start, $capacity) as $i => $row) {
             $label = $labelFor($row);
-            $lines[] = $i === $cursor ? "\033[7m".$this->clean(' > '.$label.' ')."\033[0m" : $this->clean('   '.$label);
+            [$text,$detail,$reminder] = array_pad((array) $label, 3, null);
+            $lines[] = $frame->row($text, $i === $cursor, $detail ?? '', (bool) $reminder, str_starts_with($text, '[x] '));
         }
         if ($rows->isEmpty()) {
-            $lines[] = ' '.$empty;
+            $lines[] = $frame->muted('  '.$empty);
         }
-        $lines[] = '';
-        foreach ($footer as $line) {
-            $lines[] = $this->clean($line);
-        }
-        $lines[] = $this->clean(' '.($message !== '' ? $message : '/ Search   : Commands'));
+        $lines = array_pad($lines, max(0, $height - count($bottom)), '');
+        $lines = array_slice([...$lines, ...$bottom], 0, $height);
 
-        return "\033[?25l\033[H\033[2J".implode("\n", $lines);
+        return "\033[?25l\033[H\033[2J  ".implode("\r\n  ", $lines);
     }
 
     public function wrap(string $text): Collection
     {
         $this->terminal->initDimensions();
-        $width = max(4, $this->terminal->cols() - 6);
+        $width = max(4, $this->terminal->cols() - 7);
         $lines = collect();
         foreach (explode("\n", $text) as $paragraph) {
             while (mb_strwidth($paragraph) > $width) {
@@ -83,7 +110,8 @@ class Renderer
 
     public function ask(string $label, string $hint = 'blank cancels'): string
     {
-        echo "\033[?25h\r\033[K", $label, " ($hint): ";
+        $frame = new TerminalFrame(max(4, $this->terminal->cols() - 4));
+        echo "\033[?25h\r\033[K  ",$frame->prompt($label, $hint);
 
         return trim((string) fgets(STDIN));
     }

@@ -20,7 +20,7 @@ test('ideas are searchable and recoverable without creating tasks or lists', fun
     expect($board->rows()->sole()->title)->toBe('On quiet')
         ->and($user->tasks()->count())->toBe(0)
         ->and($user->todoLists()->count())->toBe(0)
-        ->and(KeyBindings::navigation())->toContain('d Ideas');
+        ->and(KeyBindings::commands(false, false, false)['d'])->toBe('Open Ideas');
 });
 
 test('idea ownership and active project boundaries are enforced', function () {

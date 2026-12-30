@@ -195,8 +195,13 @@ todo agent
 Press p then a to create and open a project. Press g (G in Ideas) to go to a project.
 Type a name and press Enter to open the first match. If there is no exact match,
 the final option creates the project. Tab cycles through options and Esc cancels.
-The l picker also lets you create and link a project in one step. Press / first
-in the link picker to type names beginning with j, k or q.
+Press `l` on a task or idea and start typing to select or create a project.
+Choose No project to unlink. Changing a task’s project keeps its schedule.
+
+Press `s` on a task to see scheduling options, then press a second key.
+Use `st` for Today, `sw` for This Week, `sm` for Maybe (if time permits today),
+`ss` for Someday, and `si` to remove scheduling (Inbox or the linked project).
+Escape cancels. Use uppercase `S` to browse Someday. Press `?` for contextual help.
 
 Agenda combines today's appointments from the local `~/.local/bin/dav` with remote tasks.
 Morning adds due reminders and a random commonplace entry. Calendar data stays local.

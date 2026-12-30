@@ -43,6 +43,35 @@ class TaskBrowser
         return max(0, min($cursor + $step, $count - 1));
     }
 
+    public function schedule(Task $task): ?string
+    {
+        $options = collect(KeyBindings::scheduleLabels((bool) $task->project_id))
+            ->map(fn ($label, $keys) => $keys[1].'    '.$label)->values();
+        echo $this->renderer->screen('Schedule', $options, null, $task->title, ['Press a key   Esc Cancel'], '', fn ($label) => $label);
+        $key = KeyBindings::SCHEDULE.($this->readKey)();
+
+        return isset(KeyBindings::MOVES[$key]) ? $key : null;
+    }
+
+    public function help(array $commands): void
+    {
+        $commands = ['j/k' => 'Select', ':' => 'Command palette'] + $commands;
+        if (! isset($commands[KeyBindings::SEARCH])) {
+            $commands['/'] = 'Search tasks, projects and ideas';
+        }
+        unset($commands[KeyBindings::GLOBAL_SEARCH]);
+        $labels = collect($commands)->map(fn ($label, $key) => str_pad($key, 8).$label)->values();
+        $cursor = 0;
+        while (true) {
+            echo $this->renderer->screen('Keyboard shortcuts', $labels, $cursor, '', ['j/k Scroll   ? Close   q Back'], '', fn ($line) => $line);
+            $key = KeyBindings::normalize(($this->readKey)());
+            if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033", '?'], true)) {
+                return;
+            }
+            $cursor = $this->navigate($key, $cursor, $labels->count());
+        }
+    }
+
     public function inspect(Task|Idea|TodoList $row): void
     {
         $text = self::details($row);
