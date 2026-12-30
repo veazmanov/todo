@@ -121,6 +121,11 @@ class TaskShell
         return $matches->sole();
     }
 
+    public function addSubtask(Task $parent, string $title): void
+    {
+        $this->board->addSubtask($parent, $title);
+    }
+
     public function reschedule(Task $task, string $date): void
     {
         $this->board->reschedule($task, $date);

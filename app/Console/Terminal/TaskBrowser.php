@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Models\TodoList;
 use Closure;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class TaskBrowser
 {
@@ -124,15 +125,37 @@ class TaskBrowser
 
     public function inspect(Task|Idea|TodoList $row): void
     {
-        $this->readLines('Inspector', $this->renderer->wrap(self::details($row)));
+        $parent = $row instanceof Task && ! $row->isComplete() ? $row : null;
+        $this->readLines('Inspector', $this->renderer->wrap(self::details($row)), $parent);
     }
 
-    private function readLines(string $title, Collection $lines): void
+    private function readLines(string $title, Collection $lines, ?Task $parent = null): void
     {
         $cursor = 0;
+        $message = '';
+        $footer = ($parent ? 'a Add subtask   ' : '').'j/k Scroll   Enter or q Back';
         while (true) {
-            echo $this->renderer->screen($title, $lines, $cursor, '', ['j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
+            echo $this->renderer->screen($title, $lines, $cursor, $message, [$footer], '', fn ($line) => $line);
+            $message = '';
             $key = KeyBindings::normalize(($this->readKey)());
+            if ($parent && $key === KeyBindings::ADD) {
+                $name = $this->renderer->ask('New subtask');
+                if ($name !== '') {
+                    try {
+                        $this->shell->addSubtask($parent, $name);
+                    } catch (ValidationException $error) {
+                        $message = $error->getMessage();
+
+                        continue;
+                    }
+                    $parent->load('subtasks');
+                    $lines = $this->renderer->wrap(self::details($parent));
+                    $cursor = $lines->reverse()->search(fn ($line) => str_starts_with($line, '[ ] ')) ?: 0;
+                    $message = 'Added subtask · '.$name;
+                }
+
+                continue;
+            }
             if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033", '?'], true)) {
                 return;
             }

@@ -152,13 +152,15 @@ class Todo extends Command
                     }
                     if ($key === KeyBindings::GLOBAL_SEARCH || ($key === KeyBindings::SEARCH && ! $ideaScreen)) {
                         $browser->search();
+                        $selected = $row?->id;
 
-                        continue;
+                        break;
                     }
                     if ($key === KeyBindings::OPEN && $row instanceof Task) {
                         $browser->inspect($row);
+                        $selected = $row->id;
 
-                        continue;
+                        break;
                     }
                     if ($key === KeyBindings::QUIT) {
                         return;

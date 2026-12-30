@@ -65,6 +65,13 @@ class TaskBoard
         ($this->create)($this->ownedList($list), ['title' => $this->title($title)]);
     }
 
+    public function addSubtask(Task $parent, string $title): void
+    {
+        $this->change($parent, function (Task $current) use ($title) {
+            ($this->create)($current->list, ['title' => $this->title($title)], parent: $current);
+        });
+    }
+
     private function title(string $title): string
     {
         return Validator::make(['title' => trim($title)], ['title' => 'required|string|max:255'])->validate()['title'];

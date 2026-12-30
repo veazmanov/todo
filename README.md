@@ -176,7 +176,9 @@ prompt for text you prefer to keep out of shell history. Dates use Europe/Amster
 ## Terminal shortcuts
 
 With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive board.
-Enter inspects a task, / searches (within Ideas when there), and : opens the command palette.
+Press Enter to inspect a task. Inside an open task, press `a` to add a subtask,
+type its title and press Enter. Repeat to add more, or submit a blank title to cancel.
+Press `q` to return to the list. Use `/` to search and `:` for the command palette.
 
 ```sh
 todo project "Gift Ideas"

@@ -5,6 +5,7 @@ use App\Console\Terminal\TaskAgent;
 use App\Console\Terminal\TaskBrowser;
 use App\Console\Terminal\TaskShell;
 use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskReminder;
@@ -163,4 +164,40 @@ test('agent never guesses between reminders or overwrites a concurrent change', 
     }))->toThrow(TaskChangedException::class);
     expect($two->fresh()->remind_on)->toBe('2031-02-01');
     expect($one->fresh()->remind_on)->toBe('2030-07-01');
+});
+
+test('inspector subtasks append in order without changing their parent or project', function () {
+    $user = User::factory()->create();
+    $project = $user->todoLists()->create(['name' => 'Research']);
+    $shell = new TaskShell($user);
+    $shell->run(['add', 'Read', '+Research', '@today']);
+    $parent = $user->tasks()->sole();
+    $parent->update(['notes' => 'Keep this', 'remind_on' => '2030-01-02']);
+    $before = $parent->fresh()->getAttributes();
+    $shell->addSubtask($parent, ' First ');
+    $shell->addSubtask($parent, 'Second');
+    $children = $parent->subtasks()->get();
+    expect($children->pluck('title')->all())->toBe(['First', 'Second']);
+    foreach ($children as $child) {
+        expect($child->project_id)->toBe($project->id)
+            ->and($child->todo_list_id)->toBe($parent->todo_list_id)
+            ->and($child->remind_on)->toBeNull();
+    }
+    expect($parent->fresh()->getAttributes())->toBe($before);
+});
+
+test('subtask entry rejects invalid titles and stale, completed or foreign parents', function () {
+    $user = User::factory()->create();
+    $parent = $user->inbox()->tasks()->create(['title' => 'Parent'])->refresh();
+    $shell = new TaskShell($user);
+    foreach ([' ', str_repeat('x', 256)] as $title) {
+        expect(fn () => $shell->addSubtask($parent, $title))->toThrow(ValidationException::class);
+    }
+    $other = new TaskShell(User::factory()->create());
+    expect(fn () => $other->addSubtask($parent, 'Private'))->toThrow(TaskUnavailableException::class);
+    $parent->fresh()->update(['title' => 'Changed']);
+    expect(fn () => $shell->addSubtask($parent, 'Stale'))->toThrow(TaskChangedException::class);
+    $parent->fresh()->update(['completed_at' => now()]);
+    expect(fn () => $shell->addSubtask($parent, 'Closed'))->toThrow(TaskUnavailableException::class);
+    expect($parent->subtasks()->count())->toBe(0);
 });
