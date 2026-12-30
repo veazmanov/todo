@@ -242,9 +242,11 @@ AI entry. Submit a blank line at the request prompt to return to the previous vi
 In the agent, try `remind me in 2 days to check on the VPS logs`. Review the preview
 and type y to save, Enter to cancel, or q at the next prompt to quit. Reminders use
 calendar dates and require verified email. Delivery starts at 09:00 Amsterdam time.
-Each prompt goes separately to Hetzner Inference and may incur usage charges.
+Each prompt goes to Hetzner Inference and may incur usage charges. If the agent asks
+a follow-up question, recent messages about that request are sent with your answer.
+They are kept in memory only and forgotten once the request is understood.
 The app validates the JSON response and runs searches locally on the server.
-It does not include your task database or conversation history in the prompt.
+It does not include your task database in the prompt.
 
 The SSH user's token lives in `~/.config/todo/inference-token` (mode 600).
 The agent prompts privately on first use if missing. Server configuration can

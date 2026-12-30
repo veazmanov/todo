@@ -10,7 +10,10 @@ final class Inference
 {
     private const ENDPOINT = 'https://inference.hetzner.com/v1/chat/completions';
 
-    public static function json(#[\SensitiveParameter] string $token, string $system, string $input): array
+    /**
+     * @param  list<array{role: string, content: string}>  $history
+     */
+    public static function json(#[\SensitiveParameter] string $token, string $system, string $input, array $history = []): array
     {
         try {
             $response = Http::withToken($token)->acceptJson()->withoutRedirecting()->connectTimeout(5)->timeout(30)
@@ -20,6 +23,7 @@ final class Inference
                     'response_format' => ['type' => 'json_object'],
                     'messages' => [
                         ['role' => 'system', 'content' => $system],
+                        ...$history,
                         ['role' => 'user', 'content' => $input],
                     ],
                 ]);

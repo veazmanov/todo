@@ -97,6 +97,32 @@ test('agent rejects malformed, unsafe and ambiguous proposals', function (string
     expect(fn () => (new TaskAgent)->propose('fake', 'test'))->toThrow(InvalidArgumentException::class);
 })->with(['not JSON', '{"action":"delete","text":"all"}', '{"action":"remind","text":"test"}', '{"action":"remind","days":-1,"text":"test"}', '{"action":"add","text":"test\\u001b[0m"}']);
 
+test('agent remembers a clarification until the request is complete', function () {
+    $this->travelTo('2026-12-30 12:00:00');
+    $reply = fn (array $proposal) => Http::response(['choices' => [['message' => ['content' => json_encode($proposal)]]]]);
+    $question = ['action' => 'clarify', 'text' => 'Which day in February?'];
+    Http::fakeSequence()
+        ->pushResponse($reply($question))
+        ->pushResponse($reply(['action' => 'remind', 'text' => 'file the FOI request', 'date' => '2027-02-02']))
+        ->pushResponse($reply(['action' => 'add', 'text' => 'buy milk']));
+    $agent = new TaskAgent;
+
+    $agent->propose('fake', 'remind me in February to file the FOI request');
+    expect($agent->propose('fake', '2nd'))->toMatchArray(['action' => 'remind', 'text' => 'file the FOI request', 'date' => '2027-02-02']);
+    $agent->propose('fake', 'buy milk');
+
+    $conversations = Http::recorded()->map(fn ($exchange) => array_slice($exchange[0]['messages'], 1))->all();
+    expect($conversations)->toBe([
+        [['role' => 'user', 'content' => 'remind me in February to file the FOI request']],
+        [
+            ['role' => 'user', 'content' => 'remind me in February to file the FOI request'],
+            ['role' => 'assistant', 'content' => json_encode($question)],
+            ['role' => 'user', 'content' => '2nd'],
+        ],
+        [['role' => 'user', 'content' => 'buy milk']],
+    ]);
+});
+
 test('agent reports a rejected inference token without echoing provider content', function () {
     Http::fake(['*' => Http::response('private response', 401)]);
     expect(fn () => (new TaskAgent)->propose('fake', 'test'))->toThrow(RuntimeException::class, 'HTTP 401');

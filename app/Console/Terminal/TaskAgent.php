@@ -23,14 +23,20 @@ For reschedule, text must be the explicit #ID or a short distinctive literal key
 For reschedule with an unclear or incomplete target date, leave days and date null so the app can ask for the exact date. Example: "my ryanair flight check in reminder should be in Jan not March" means reschedule, text "ryanair", days null, date null. Never guess a day.
 Otherwise give exactly one of days and date for remind or reschedule. The app emails at 09:00 Amsterdam time starting on the reminder date.
 Use clarify for new reminders with ambiguous or missing dates, requests for a particular time, recurring reminders, multiple actions, or unsupported requests.
+Earlier messages, if any, are the clarification of one unfinished request. Combine them with the latest answer into one complete proposal, keeping the original task and month or year. Example: "remind me in February to file taxes", then "2nd", means remind, text "file taxes", date the next 2 February. Never ask again for something already given. If the latest message is clearly a new request, ignore the earlier messages.
 Never silently convert an unsupported reminder into an ordinary task. Never claim to have saved anything.
 PROMPT;
+
+    private const HISTORY_LIMIT = 10;
+
+    /** @var list<array{role: string, content: string}> */
+    private array $history = [];
 
     public function propose(#[\SensitiveParameter] string $token, string $input): array
     {
         $today = now(Task::TIMEZONE);
         $system = self::INSTRUCTIONS."\nToday is ".$today->format('l Y-m-d').' in '.Task::TIMEZONE.'.';
-        $proposal = Inference::json($token, $system, $input);
+        $proposal = Inference::json($token, $system, $input, $this->history);
         $validator = Validator::make($proposal, [
             'action' => 'required|in:add,remind,reschedule,search,list,clarify',
             'text' => ['required_unless:action,list', 'nullable', 'string', 'max:255', 'not_regex:/\p{C}/u'],
@@ -54,6 +60,12 @@ PROMPT;
         } elseif ($date !== null || $days !== null) {
             throw new InvalidArgumentException('Unclear reminder date. Try “remind me in 2 days to …”.');
         }
+
+        $this->history = $action === 'clarify' ? array_slice([
+            ...$this->history,
+            ['role' => 'user', 'content' => $input],
+            ['role' => 'assistant', 'content' => json_encode(['action' => $action, 'text' => $data['text']], JSON_THROW_ON_ERROR)],
+        ], -self::HISTORY_LIMIT) : [];
 
         return [
             'action' => $action,

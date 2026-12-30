@@ -24,8 +24,8 @@ class AgentSession
         }
 
         echo $embedded
-            ? "  Hetzner Inference · One request at a time · Blank or q to return\n\n"
-            : "Hetzner Inference · Each request is sent separately. Type quit to exit.\n";
+            ? "  Hetzner Inference · Follow-up answers are remembered · Blank or q to return\n\n"
+            : "Hetzner Inference · Follow-up answers are remembered until a request is complete. Type quit to exit.\n";
         $agent = new TaskAgent;
         while (true) {
             echo $embedded ? '  › ' : '>> ';
