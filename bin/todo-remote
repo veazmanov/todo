@@ -2,9 +2,36 @@
 set -eu
 
 app=/var/www/todo.vjbe.net
-if [ -f "$app/artisan" ] && [ -f "$app/bin/todo-remote" ]; then
-    cd "$app"
-    exec env LOG_CHANNEL=stderr php artisan todo
-fi
+remote() {
+    if [ -f "$app/bin/todo-remote" ] && [ -f "$app/artisan" ]; then
+        cd "$app"
+        exec env LOG_CHANNEL=stderr php artisan todo "$2"
+    fi
+    exec ssh "$1" -o ServerAliveInterval=15 -o ServerAliveCountMax=3 hetzner \
+        "cd $app && exec env LOG_CHANNEL=stderr php artisan todo $2"
+}
 
-exec ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 hetzner 'cd /var/www/todo.vjbe.net && exec env LOG_CHANNEL=stderr php artisan todo'
+# Only fixed modes enter the remote shell. Keep argument boundaries and data on stdin.
+if [ "$#" -eq 0 ]; then
+    remote -t open
+elif [ "$#" -eq 1 ] && [ "$1" = agent ]; then
+    remote -t agent
+elif [ "$#" -eq 1 ] && { [ "$1" = morning ] || [ "$1" = agenda ]; }; then
+    day=$(date +%F)
+    printf 'Calendar · %s\n' "$day"
+    if [ -x "$HOME/.local/bin/dav" ] && command -v php >/dev/null; then
+        "$HOME/.local/bin/dav" --from "$day" --to "$day" | php "$(dirname "$0")/todo-calendar.php" || printf 'Calendar unavailable.\n' >&2
+    else
+        printf 'Calendar unavailable on this device.\n' >&2
+    fi
+    printf '\nToday\n'
+    printf 'today\0' | remote -T pipe
+    if [ "$1" = morning ]; then
+        printf '\nDue reminders\n'
+        printf 'due\0' | remote -T pipe
+        printf '\nCommonplace\n'
+        "$(dirname "$0")/cpb" random
+    fi
+else
+    printf '%s\0' "$@" | remote -T pipe
+fi

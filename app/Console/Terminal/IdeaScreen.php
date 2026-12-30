@@ -13,6 +13,11 @@ class IdeaScreen
 
     public function __construct(private IdeaBoard $board, private Renderer $renderer, private NoteEditor $editor, private ProjectPicker $picker) {}
 
+    public function archived(): bool
+    {
+        return $this->archive;
+    }
+
     public function rows(): Collection
     {
         return $this->board->rows($this->archive, $this->search);

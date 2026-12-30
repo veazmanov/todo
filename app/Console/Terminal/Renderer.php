@@ -53,9 +53,27 @@ class Renderer
         foreach ($footer as $line) {
             $lines[] = $this->clean($line);
         }
-        $lines[] = $this->clean(' '.$message);
+        $lines[] = $this->clean(' '.($message !== '' ? $message : '/ Search   : Commands'));
 
         return "\033[?25l\033[H\033[2J".implode("\n", $lines);
+    }
+
+    public function wrap(string $text): Collection
+    {
+        $this->terminal->initDimensions();
+        $width = max(4, $this->terminal->cols() - 6);
+        $lines = collect();
+        foreach (explode("\n", $text) as $paragraph) {
+            while (mb_strwidth($paragraph) > $width) {
+                $line = mb_strimwidth($paragraph, 0, $width);
+                $break = mb_strrpos($line, ' ') ?: mb_strlen($line);
+                $lines->push(mb_substr($paragraph, 0, $break));
+                $paragraph = ltrim(mb_substr($paragraph, $break));
+            }
+            $lines->push($paragraph);
+        }
+
+        return $lines;
     }
 
     public function clean(string $value): string

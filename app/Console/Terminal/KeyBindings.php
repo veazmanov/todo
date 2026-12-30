@@ -12,6 +12,10 @@ final class KeyBindings
 
     public const SEARCH = '/';
 
+    public const PALETTE = ':';
+
+    public const GLOBAL_SEARCH = 'global-search';
+
     public const TAGS = 'g';
 
     public const LINK = 'l';
@@ -65,6 +69,47 @@ final class KeyBindings
             "\r", "\n" => self::OPEN,
             default => $key,
         };
+    }
+
+    public static function commands(bool $ideas, bool $projects, bool $selected, bool $archive = false): array
+    {
+        $commands = [];
+        foreach (self::VIEWS as $key => $target) {
+            $commands[$key] = 'Open '.(is_string($target) ? ucfirst($target) : $target->label());
+        }
+        $commands[self::GLOBAL_SEARCH] = 'Search tasks, projects and ideas';
+        if ($ideas) {
+            $commands[self::ARCHIVES] = $archive ? 'View active ideas' : 'View archived ideas';
+            $commands[self::SEARCH] = 'Filter ideas';
+            if (! $archive) {
+                $commands[self::ADD] = 'Add idea';
+            }
+            if ($selected) {
+                $commands += [self::TAGS => 'Edit tags', self::ARCHIVE => $archive ? 'Restore idea' : 'Archive idea'];
+                if (! $archive) {
+                    $commands += [self::TO_TASK => 'Promote to task', self::TO_PROJECT => 'Promote to project'];
+                }
+            }
+        } else {
+            $commands[self::UNDO] = 'Undo last dismissal or completion';
+            if (! $projects) {
+                $commands[self::ADD] = 'Add task';
+            }
+            if ($selected) {
+                $commands[self::OPEN] = $projects ? 'Open selected project' : 'Inspect task';
+                if (! $projects) {
+                    foreach (self::MOVES as $key => $destination) {
+                        $commands[$key] = 'Move to '.$destination->label();
+                    }
+                    $commands += [self::COMPLETE => 'Complete task', self::DISMISS => 'Dismiss task'];
+                }
+            }
+        }
+        if ($selected && ! $projects) {
+            $commands += [self::LINK => 'Assign project', self::NOTES => 'Edit notes', self::RENAME => 'Rename'];
+        }
+
+        return $commands + [self::REFRESH => 'Refresh', self::QUIT => 'Quit'];
     }
 
     public static function navigation(): string

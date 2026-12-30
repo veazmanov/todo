@@ -172,3 +172,35 @@ cpb today
 
 The launcher also accepts piped text with `cpb add`. Use the interactive
 prompt for text you prefer to keep out of shell history. Dates use Europe/Amsterdam.
+
+## Terminal shortcuts
+
+With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive board.
+Enter inspects a task, / searches (within Ideas when there), and : opens the command palette.
+
+```sh
+todo add "Write introduction" +Essays @week
+todo today
+todo inbox
+todo projects
+todo search "introduction"
+todo 42 done
+todo scheduled
+todo agenda
+todo morning
+todo agent
+```
+
+Agenda combines today's appointments from the local `~/.local/bin/dav` with remote tasks.
+Morning adds due reminders and a random commonplace entry. Calendar data stays local.
+
+In the agent, try `remind me in 2 days to check on the VPS logs`. Review the preview
+and type y to save, Enter to cancel, or q at the next prompt to quit. Reminders use
+calendar dates and require verified email. Delivery starts at 09:00 Amsterdam time.
+Each prompt goes separately to Hetzner Inference and may incur usage charges.
+The app validates the JSON response and runs searches locally on the server.
+It does not include your task database or conversation history in the prompt.
+
+The SSH user's token lives in `~/.config/todo/inference-token` (mode 600).
+The agent prompts privately on first use if missing. Server configuration can
+override the token with `HETZNER_INFERENCE_TOKEN` and the model with `TODO_AI_MODEL`.

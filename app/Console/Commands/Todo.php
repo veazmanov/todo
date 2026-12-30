@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Terminal\AgentSession;
 use App\Console\Terminal\IdeaBoard;
 use App\Console\Terminal\IdeaScreen;
 use App\Console\Terminal\KeyBindings;
@@ -9,6 +10,8 @@ use App\Console\Terminal\NoteEditor;
 use App\Console\Terminal\ProjectPicker;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
+use App\Console\Terminal\TaskBrowser;
+use App\Console\Terminal\TaskShell;
 use App\Enums\PlanningDestination;
 use App\Exceptions\InvalidTaskMoveException;
 use App\Exceptions\TaskChangedException;
@@ -21,10 +24,11 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 use Laravel\Prompts\Terminal;
 use RuntimeException;
+use Symfony\Component\Console\Output\OutputInterface;
 
 class Todo extends Command
 {
-    protected $signature = 'todo';
+    protected $signature = 'todo {args?*}';
 
     protected $description = 'Browse and edit tasks in an interactive terminal';
 
@@ -36,6 +40,25 @@ class Todo extends Command
             $this->error('Set TODO_SSH_LOGIN and TODO_USER_ID for this login.');
 
             return self::FAILURE;
+        }
+        auth()->setUser($user);
+        $args = $this->argument('args');
+        $shell = new TaskShell($user);
+        if ($args !== [] && $args !== ['open'] && $args !== ['agent']) {
+            try {
+                if ($args === ['pipe']) {
+                    $args = explode("\0", rtrim(stream_get_contents(STDIN), "\0"));
+                }
+                foreach ($shell->run($args) as $line) {
+                    $this->output->writeln(TaskShell::clean($line), OutputInterface::OUTPUT_RAW);
+                }
+
+                return self::SUCCESS;
+            } catch (\InvalidArgumentException|ValidationException|TaskUnavailableException|TaskChangedException $error) {
+                fwrite(STDERR, TaskShell::clean($error->getMessage())."\n");
+
+                return self::FAILURE;
+            }
         }
         if (! stream_isatty(STDIN) || ! stream_isatty(STDOUT) || ! $this->input->isInteractive()) {
             $this->error('An interactive terminal is required. Use ssh -t.');
@@ -50,11 +73,15 @@ class Todo extends Command
             return self::FAILURE;
         }
 
-        auth()->setUser($user);
+        if ($args === ['agent']) {
+            (new AgentSession)->run($shell);
+
+            return self::SUCCESS;
+        }
         $this->terminal = new Terminal;
         echo "\033[?1049h";
         try {
-            $this->browse(new TaskBoard($user), new IdeaBoard($user));
+            $this->browse(new TaskBoard($user), new IdeaBoard($user), $shell);
         } finally {
             $this->terminal->restoreTty();
             echo "\033[?25h\033[?1049l";
@@ -63,10 +90,11 @@ class Todo extends Command
         return self::SUCCESS;
     }
 
-    private function browse(TaskBoard $board, IdeaBoard $ideas): void
+    private function browse(TaskBoard $board, IdeaBoard $ideas, TaskShell $shell): void
     {
         $renderer = new Renderer($this->terminal);
         $editor = new NoteEditor($board, $renderer);
+        $browser = new TaskBrowser($renderer, $this->key(...), $shell);
         $picker = new ProjectPicker($renderer, $this->key(...));
         $ideaScreen = null;
         $message = '';
@@ -88,6 +116,22 @@ class Todo extends Command
                     $message = '';
                     $key = KeyBindings::normalize($this->key());
                     $row = $rows->get($cursor);
+                    if ($key === KeyBindings::PALETTE) {
+                        $key = $browser->palette(KeyBindings::commands($ideaScreen !== null, ! $ideaScreen && ! $list, $row !== null, $ideaScreen?->archived() ?? false));
+                        if ($key === null) {
+                            continue;
+                        }
+                    }
+                    if ($key === KeyBindings::GLOBAL_SEARCH || ($key === KeyBindings::SEARCH && ! $ideaScreen)) {
+                        $browser->search();
+
+                        continue;
+                    }
+                    if ($key === KeyBindings::OPEN && $row instanceof Task) {
+                        $browser->inspect($row);
+
+                        continue;
+                    }
                     if ($key === KeyBindings::QUIT) {
                         return;
                     }

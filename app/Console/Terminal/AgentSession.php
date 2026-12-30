@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Console\Terminal;
+
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use Laravel\Prompts\Terminal;
+use RuntimeException;
+
+class AgentSession
+{
+    public function run(TaskShell $shell): void
+    {
+        $token = $this->token();
+        if (! $token) {
+            return;
+        }
+
+        echo "Hetzner Inference · Each request is sent separately. Type quit to exit.\n";
+        $agent = new TaskAgent;
+        while (true) {
+            echo '>> ';
+            $input = fgets(STDIN);
+            if ($input === false || in_array(trim($input), ['quit', 'exit', 'q'], true)) {
+                return;
+            }
+            if (trim($input) === '') {
+                continue;
+            }
+            if (mb_strlen($input) > 4000) {
+                echo "Please shorten the request.\n";
+
+                continue;
+            }
+            try {
+                $proposal = $agent->propose($token, trim($input));
+                $lines = $agent->respond($shell, $proposal, function ($preview) {
+                    echo TaskShell::clean($preview)."\nSave? [y/N] ";
+
+                    return in_array(strtolower(trim((string) fgets(STDIN))), ['y', 'yes'], true);
+                });
+                foreach ($lines as $line) {
+                    echo TaskShell::clean($line)."\n";
+                }
+            } catch (InvalidArgumentException|ValidationException $error) {
+                echo TaskShell::clean($error->getMessage())."\n";
+            } catch (RuntimeException $error) {
+                if ($error::class !== RuntimeException::class) {
+                    throw $error;
+                }
+                echo $error->getMessage()."\n";
+            }
+        }
+    }
+
+    private function token(): ?string
+    {
+        if ($token = config('todo.inference_token')) {
+            return $token;
+        }
+        $directory = posix_getpwuid(posix_geteuid())['dir'].'/.config/todo';
+        $path = $directory.'/inference-token';
+        if (is_file($path)) {
+            return trim(file_get_contents($path));
+        }
+        echo 'Hetzner Inference Token (hidden, saved under ~/.config/todo on this host, blank cancels): ';
+        $terminal = new Terminal;
+        try {
+            $terminal->setTty('-echo -isig');
+            $token = trim((string) fgets(STDIN));
+        } finally {
+            $terminal->restoreTty();
+            echo "\n";
+        }
+        if ($token === '' || preg_match('/[[:cntrl:] ]/', $token)) {
+            return null;
+        }
+        $mask = umask(0077);
+        try {
+            if (! is_dir($directory) && ! mkdir($directory, 0700, true)) {
+                throw new RuntimeException('Cannot create token directory.');
+            }
+            $file = fopen($path, 'x');
+            if (! $file || fwrite($file, $token) !== strlen($token)) {
+                throw new RuntimeException('Cannot save token.');
+            }
+            fclose($file);
+        } finally {
+            umask($mask);
+        }
+
+        return $token;
+    }
+}
