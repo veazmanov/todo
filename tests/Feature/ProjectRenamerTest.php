@@ -23,6 +23,24 @@ test('project rename suggestions send only names and update selected actual name
     expect($archive->fresh()->name)->toBe('Past Work');
 });
 
+test('repeat reviews skip valid names and retain unselected projects in order', function () {
+    $user = User::factory()->create();
+    $rename = new ProjectRenamer($user);
+    $user->todoLists()->create(['name' => 'on2-shines']);
+    $first = $user->todoLists()->create(['name' => 'Gift Ideas']);
+    $user->todoLists()->create(['name' => 'hok', 'finished_at' => now()]);
+    $last = $user->todoLists()->create(['name' => 'past--work']);
+    $original = $rename->projects()->pluck('name', 'id')->all();
+    expect($original)->toBe([$first->id => 'Gift Ideas', $last->id => 'past--work']);
+    $rename->apply($original, [$first->id => 'gift-ideas']);
+    $remaining = $rename->projects();
+    expect($remaining->keys()->all())->toBe([0]);
+    expect($remaining[0]->id)->toBe($last->id);
+    expect(fn () => $rename->apply($original, [$last->id => 'gift-ideas']))->toThrow(InvalidArgumentException::class);
+    $rename->apply($original, [$last->id => 'past-work']);
+    expect($rename->projects())->toBeEmpty();
+});
+
 test('bulk renaming rejects collisions, invalid names, stale edits, system lists and foreign projects atomically', function () {
     $user = User::factory()->create();
     $rename = new ProjectRenamer($user);

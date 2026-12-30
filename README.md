@@ -257,8 +257,9 @@ In Projects (`p`), press `z` to archive a project and `Z` to browse the archive.
 Press `z` on an archived project to restore it. This shares the web app’s finished
 status. Tasks, their schedules and links are retained.
 
-Run `todo agent rename-projects` to send just the project names (including archived
-ones) to Hetzner for kebab-case suggestions. System lists are excluded.
+Run `todo agent rename-projects` to send only project names that still need
+kebab-case formatting to Hetzner. Archived projects are included. System lists
+and names already in kebab-case are skipped. If none remain, no request is sent.
 Use j/k to navigate, Space to select, e to edit and select, a to select all changes
 or clear the selection, and Enter then y to rename. Quit with q without saving.
 The review updates actual names and keeps IDs and links. Afterward use the new

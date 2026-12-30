@@ -21,7 +21,9 @@ PROMPT;
 
     public function projects()
     {
-        return $this->user->todoLists()->projects()->orderBy('id')->get(['id', 'name', 'finished_at']);
+        return $this->user->todoLists()->projects()->orderBy('id')->get(['id', 'name', 'finished_at'])
+            ->reject(fn ($project) => $this->valid($project->name))
+            ->values();
     }
 
     private function valid(mixed $name): bool
@@ -69,6 +71,8 @@ PROMPT;
         $rows = $this->projects();
         $original = $rows->pluck('name', 'id')->all();
         if (! $original) {
+            $renderer->ask('No projects need renaming.', 'Enter to return');
+
             return 0;
         }
         try {
@@ -102,20 +106,17 @@ PROMPT;
             } elseif ($key === 'k') {
                 $cursor = max(0, $cursor - 1);
             } elseif ($key === 'a') {
-                $selected = $selected ? [] : array_diff_assoc($names, $original);
+                $selected = $selected ? [] : $names;
             } elseif ($key === ' ') {
                 if (isset($selected[$id])) {
                     unset($selected[$id]);
-                } elseif ($names[$id] !== $original[$id]) {
+                } else {
                     $selected[$id] = $names[$id];
                 }
             } elseif ($key === 'e') {
                 $name = $renderer->ask('New project name');
                 if ($this->valid($name)) {
                     $names[$id] = $selected[$id] = $name;
-                    if ($name === $original[$id]) {
-                        unset($selected[$id]);
-                    }
                 } elseif ($name !== '') {
                     $message = 'Use kebab-case, e.g. gift-ideas.';
                 }
