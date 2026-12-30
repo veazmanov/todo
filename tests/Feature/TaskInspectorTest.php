@@ -96,9 +96,9 @@ test('adding and renaming from the inspector keeps the new child selected', func
     $shell = new TaskShell($user);
     $first = $shell->addSubtask($parent, 'Keep');
     $renderer = Mockery::mock(Renderer::class, [new Terminal])->makePartial();
-    $renderer->shouldReceive('ask')->with('New subtask')->once()->andReturn('Draft');
+    $renderer->shouldNotReceive('ask')->with('New subtask');
     $renderer->shouldReceive('ask')->with('New title')->once()->andReturn('Final');
-    $keys = ['a', 'e', 'x', 'q'];
+    $keys = str_split("aoDraft\033exq");
     $browser = new TaskBrowser($renderer, function () use (&$keys) {
         return array_shift($keys) ?? 'q';
     }, $shell);

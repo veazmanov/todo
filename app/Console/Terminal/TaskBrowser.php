@@ -166,7 +166,7 @@ class TaskBrowser
             $child = $targets[$cursor] ?? null;
             $footer = $child
                 ? ($child->isComplete() ? 'x Reopen' : 'x Complete').'   i/A Edit   Enter Open   u Undo'
-                : 'a Add subtask   j/k Scroll   q Back';
+                : 'o Add subtask   j/k Scroll   q Back';
             echo $this->renderer->screen('Inspector', $lines, $cursor, $message,
                 ['NORMAL   o/O Insert   n Notes   ? Help   q Back', $footer], '', fn ($line) => $line);
             $message = '';
@@ -195,13 +195,6 @@ class TaskBrowser
                     }
                     $selected = $id;
                     $message = 'Undone.';
-                } elseif ($key === KeyBindings::ADD) {
-                    $name = $this->renderer->ask('New subtask');
-                    if ($name === '') {
-                        continue;
-                    }
-                    $selected = $edits->insert($name, null)->id;
-                    $message = 'Added subtask · '.$name;
                 } elseif ($child && $key === KeyBindings::COMPLETE) {
                     $edits->toggle($child);
                 } elseif ($child && $key === KeyBindings::RENAME) {

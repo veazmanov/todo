@@ -122,7 +122,7 @@ plan. Linking from Inbox files the task in its project. Unlinking an unplanned
 task returns it to Inbox. Subtasks follow their parent.
 
 Use j/k to navigate, Enter to open
-a project, a to add, e to rename, n to edit a note in remote Vim, x to complete,
+a project, o to add tasks, e to rename, n to edit a note in remote Vim, x to complete,
 D to dismiss, R to refresh and q to exit. Dismissed tasks stay out of Done
 and are purged after 30 days. Dismissal asks for confirmation for tasks with
 subtasks. Press u once to undo the most recent inline insert, rename, reorder, completion or dismissal in this
@@ -190,7 +190,7 @@ In the inspector, use `j/k` or the arrows to select a subtask. Press `o` to
 insert below, `O` above, `i` to edit at the start, or `A` to append. Enter saves
 each nonblank line immediately and opens the next. Escape saves the current
 nonblank line and returns to normal mode. Ctrl+C cancels the current line.
-The single-entry shortcuts `a` (add) and `e` (rename) still work.
+Use `e` to rename a subtask. Inside a project, `o` adds tasks in project urgency order.
 
 Use `x` to complete or reopen, `J/K` to move down or up, `dd` to dismiss and
 `u` to undo subtask edits in the current inspector session. Vim has its own

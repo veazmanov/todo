@@ -172,8 +172,9 @@ class Todo extends Command
 
                         continue;
                     }
-                    if ($list?->system_key && (in_array($key, ['o', 'O'], true) || ($row && in_array($key, ['e', 'E'], true)))) {
-                        $selected = $this->withRawInput(fn ($read) => (new TaskLineInput($renderer, $read))->planning($board, $list, $rows, $cursor, $key));
+                    $editLine = $list?->system_key && ($key === 'O' || ($row && in_array($key, ['e', 'E'], true)));
+                    if (($list && $key === KeyBindings::INSERT) || $editLine) {
+                        $selected = $this->withRawInput(fn ($read) => (new TaskLineInput($renderer, $read))->editList($board, $list, $rows, $cursor, $key));
                         break;
                     }
                     if ($key === ($ideaScreen ? KeyBindings::IDEA_GO : KeyBindings::GO)) {
@@ -205,11 +206,6 @@ class Todo extends Command
                             $list = $board->createProject($name);
                             $cursor = 0;
                             $message = 'Created '.$list->name;
-                        }
-                    } elseif ($list && $key === KeyBindings::ADD) {
-                        if (($title = $renderer->ask('New task')) !== '') {
-                            $board->add($list, $title);
-                            $message = 'Added '.$title;
                         }
                     } elseif ($row instanceof Task && $list?->system_key && isset(KeyBindings::REORDER[$key])) {
                         $selected = $row->id;

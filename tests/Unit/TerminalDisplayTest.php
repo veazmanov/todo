@@ -61,7 +61,7 @@ test('empty projects have a fixed contextual footer without unavailable actions'
     expect($plain)->toContain('Projects / Ibid', 'No open tasks')->not->toContain('0/0', 'Complete', 'Schedule');
     $lines = explode("\r\n", $plain);
     expect($lines)->toHaveCount(10);
-    expect($lines[9])->toContain('a Add task', '? Help');
+    expect($lines[9])->toContain('o Add task', '? Help');
 });
 
 test('compact views keep the selection and help visible without overflowing', function () {
@@ -77,7 +77,7 @@ test('compact views keep the selection and help visible without overflowing', fu
             return 40;
         }
     });
-    $screen = $renderer->screen('Today', collect(range(1, 30)), 29, '', ['a' => 'Add task', 's' => 'Schedule', 'g' => 'Go to', '?' => 'Help'], '', fn ($id) => $id.str_repeat('字', 30), section: 'today');
+    $screen = $renderer->screen('Today', collect(range(1, 30)), 29, '', ['o' => 'Add task', 's' => 'Schedule', 'g' => 'Go to', '?' => 'Help'], '', fn ($id) => $id.str_repeat('字', 30), section: 'today');
     $plain = preg_replace('/\x1b\[[?;0-9]*[A-Za-z]/', '', $screen);
     expect($plain)->toContain('▎ 30', '? Help');
     foreach (explode("\r\n", $plain) as $line) {
@@ -167,4 +167,14 @@ test('help pages are reachable from an empty list and wrap back to the current v
     }
     expect($screen)->toContain('Open reminders', 'Refresh the current list', 'Navigation', 'Tasks', 'Inspect the selected task');
     expect(substr_count($screen, 'This view ·'))->toBe(2);
+});
+
+test('only o creates tasks while projects and ideas retain a', function () {
+    foreach ([true, false] as $planning) {
+        $commands = KeyBindings::commands(false, false, true, planning: $planning);
+        expect($commands)->not->toHaveKey('a');
+        expect($commands['o'])->toBe('Add task');
+    }
+    expect(KeyBindings::commands(false, true, false)['a'])->toBe('New project');
+    expect(KeyBindings::commands(true, false, false)['a'])->toBe('Add idea');
 });

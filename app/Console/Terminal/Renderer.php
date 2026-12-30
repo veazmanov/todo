@@ -18,7 +18,7 @@ class Renderer
         if ($list && ! $list->system_key) {
             $title = 'Projects / '.$title;
         }
-        $actions = ['a' => $projects ? 'New project' : 'Add task'];
+        $actions = [$projects ? KeyBindings::ADD : KeyBindings::INSERT => $projects ? 'New project' : 'Add task'];
         if ($rows->isNotEmpty()) {
             $actions += $projects ? ['Enter' => 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete'];
         }

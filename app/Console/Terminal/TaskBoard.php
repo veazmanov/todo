@@ -104,6 +104,10 @@ class TaskBoard
     {
         $created = DB::transaction(function () use ($list, $shown, $cursor, $above, $title) {
             $list = $this->ownedList($list);
+            if (! $list->system_key) {
+                // Projects are ordered by urgency, independent of the selected task.
+                return ($this->create)($list, ['title' => $this->title($title)])->refresh();
+            }
             $rows = $this->planningRows($list, $shown);
             $anchor = $shown->get($cursor);
             $maybe = (bool) $anchor?->maybe_on;

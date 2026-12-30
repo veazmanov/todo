@@ -33,7 +33,7 @@ final class ShortcutGuide
             ],
             'Tasks' => [
                 'Enter' => 'Inspect the selected task',
-                'a' => 'Add one task. Blank cancels.',
+                'o' => 'Add a task. Enter continues, Esc finishes.',
                 's' => 'Open the schedule menu',
                 'J/K' => 'Reorder within a planning section',
                 'u' => 'Undo one inline edit, reorder, completion or dismissal',
@@ -44,7 +44,7 @@ final class ShortcutGuide
                 'j/k ↑↓' => 'Select a child or scroll notes',
                 'o/O' => 'Insert below / above',
                 'i/A' => 'Edit from start / append',
-                'a/e' => 'Add one / rename',
+                'e' => 'Rename',
                 'x' => 'Complete or reopen child',
                 'J/K' => 'Move down / up',
                 'dd' => 'Dismiss child and descendants',
@@ -67,6 +67,7 @@ final class ShortcutGuide
             'Projects' => [
                 'p' => 'Browse open projects',
                 'a' => 'Create and open a project from Projects',
+                'o' => 'Add tasks inside a project in urgency order',
                 'Enter' => 'Open selected project',
                 'g' => 'Find a project. Use G in Ideas.',
                 'l' => 'Link task or idea. Choose No project to unlink.',

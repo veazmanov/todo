@@ -44,6 +44,8 @@ final class KeyBindings
 
     public const ADD = 'a';
 
+    public const INSERT = 'o';
+
     public const RENAME = 'e';
 
     public const NOTES = 'n';
@@ -96,9 +98,9 @@ final class KeyBindings
         } else {
             $commands[self::UNDO] = 'Undo last edit, dismissal or completion';
             if ($planning) {
-                $commands += ['o' => 'Insert below', 'O' => 'Insert above'];
+                $commands['O'] = 'Insert above';
             }
-            $commands[self::ADD] = $projects ? 'New project' : 'Add task';
+            $commands[$projects ? self::ADD : self::INSERT] = $projects ? 'New project' : 'Add task';
             if ($selected) {
                 $commands[self::OPEN] = $projects ? 'Open selected project' : 'Inspect task';
                 if (! $projects) {

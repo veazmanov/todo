@@ -12,14 +12,17 @@ final class TaskLineInput
 {
     public function __construct(private Renderer $renderer, private Closure $readKey) {}
 
-    public function planning(TaskBoard $board, TodoList $list, Collection $rows, int $cursor, string $key): ?int
+    public function editList(TaskBoard $board, TodoList $list, Collection $rows, int $cursor, string $key): ?int
     {
         $editing = in_array($key, ['e', 'E'], true);
         $above = $key === 'O';
         $selected = $rows->get($cursor)?->id;
         do {
-            $lines = $rows->map(fn ($task) => $task->title.($task->project ? '  #'.$task->project->name : '').($task->maybe_on ? ' · Maybe' : ''));
+            $lines = $rows->map(fn ($task) => $task->title.($list->system_key && $task->project ? '  #'.$task->project->name : '').($task->maybe_on ? ' · Maybe' : ''));
             $index = $editing || $above || $rows->isEmpty() ? $cursor : $cursor + 1;
+            if (! $list->system_key) {
+                $index = $lines->count();
+            }
             $lines->splice($index, $editing ? 1 : 0, ['']);
             $next = $this->line($lines, $index, $editing ? $rows[$cursor]->title : '', $key === 'E',
                 function ($text) use ($board, $list, $rows, $cursor, $editing, $above, &$selected) {
