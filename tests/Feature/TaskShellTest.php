@@ -201,3 +201,16 @@ test('subtask entry rejects invalid titles and stale, completed or foreign paren
     expect(fn () => $shell->addSubtask($parent, 'Closed'))->toThrow(TaskUnavailableException::class);
     expect($parent->subtasks()->count())->toBe(0);
 });
+
+test('destination flags capture tasks and keep maybe separate from someday', function () {
+    $user = User::factory()->create();
+    $shell = new TaskShell($user);
+    $shell->run(['--maybe', 'Read another chapter']);
+    $shell->run(['--someday', 'Write a book']);
+    expect($shell->run(['maybe']))->toBe($shell->run(['today']))->toHaveCount(1);
+    expect($shell->run(['maybe'])[0])->toContain('Read another chapter', 'if time permits');
+    expect($shell->run(['someday'])[0])->toContain('Write a book');
+    expect(fn () => $shell->run(['--maybe', 'Conflict', '@week']))->toThrow(InvalidArgumentException::class);
+    expect(fn () => $shell->run(['--maybe']))->toThrow(ValidationException::class);
+    expect($user->tasks()->count())->toBe(2);
+});

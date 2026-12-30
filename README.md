@@ -183,6 +183,8 @@ Press `q` to return to the list. Use `/` to search and `:` for the command palet
 ```sh
 todo project "Gift Ideas"
 todo add "Write introduction" +Essays @week
+todo --maybe "Read another chapter"
+todo maybe
 todo today
 todo inbox
 todo projects

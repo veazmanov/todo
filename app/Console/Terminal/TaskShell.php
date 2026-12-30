@@ -35,6 +35,9 @@ class TaskShell
 
             return ['Created '.$project->name];
         }
+        if (str_starts_with((string) $command, '--')) {
+            return [$this->add($args, $this->plan(substr($command, 2)))];
+        }
         if ($command === 'add') {
             return [$this->add($args)];
         }
@@ -51,7 +54,7 @@ class TaskShell
             throw new InvalidArgumentException('Unexpected arguments. Try todo help.');
         }
         if ($command === 'help') {
-            return ['todo [today|week|inbox|someday|projects|reminders|due|agent]', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo search TEXT   todo ID done   todo morning'];
+            return ['todo [today|week|inbox|someday|projects|reminders|due|agent]', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo --maybe "Title" [+Project] (also --today, --week, --inbox, --someday)', 'todo search TEXT   todo ID done   todo morning'];
         }
         if ($command === 'projects') {
             return $this->board->rows(null)->map(self::describe(...))->all();
@@ -85,10 +88,10 @@ class TaskShell
             ?? throw new InvalidArgumentException('Unknown command or destination. Try todo help.');
     }
 
-    private function add(array $args): string
+    private function add(array $args, ?PlanningDestination $plan = null): string
     {
         $words = [];
-        $plan = $project = null;
+        $project = null;
         $literal = false;
         foreach ($args as $arg) {
             if (! $literal && $arg === '--') {
