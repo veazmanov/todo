@@ -113,3 +113,67 @@ test('adding and renaming from the inspector keeps the new child selected', func
     expect($parent->subtasks()->whereNotNull('completed_at')->sole()->title)->toBe('Final');
     expect($parent->fresh()->isComplete())->toBeFalse();
 });
+
+test('continuous entry inserts above and below, skips blank lines and preserves IDs through reordering', function () {
+    $user = User::factory()->create();
+    $project = $user->todoLists()->create(['name' => 'Research']);
+    $parent = $project->tasks()->create(['title' => 'Parent'])->refresh();
+    $existing = (new TaskShell($user))->addSubtask($parent, 'Keep');
+    $existing->update(['notes' => 'Private note', 'remind_on' => '2030-01-03']);
+    inspectWithKeys($user, $parent, str_split("OFirst\r\rSecond\033oCafé\r\033JKq"));
+    $children = $parent->subtasks()->get();
+    expect($children->pluck('title')->all())->toBe(['First', 'Second', 'Café', 'Keep']);
+    expect($children->pluck('project_id')->unique()->all())->toBe([$project->id]);
+    expect($children->last()->id)->toBe($existing->id);
+    expect($existing->fresh()->notes)->toBe('Private note');
+    expect($existing->fresh()->remind_on)->toBe('2030-01-03');
+});
+
+test('insert mode edits existing titles and discards only the uncommitted line on control c', function () {
+    $user = User::factory()->create();
+    $parent = $user->inbox()->tasks()->create(['title' => 'Parent']);
+    inspectWithKeys($user, $parent, str_split("oone\rdiscard\x03iStep \033A!\x7f.\rStep two\033q"));
+    expect($parent->subtasks()->pluck('title')->all())->toBe(['Step one.', 'Step two']);
+});
+
+test('undo reverses dismissal, completion, rename, move and insertion in order', function () {
+    $user = User::factory()->create();
+    $parent = $user->inbox()->tasks()->create(['title' => 'Parent'])->refresh();
+    $shell = new TaskShell($user);
+    $first = $shell->addSubtask($parent, 'One');
+    $second = $shell->addSubtask($parent, 'Two');
+    $screen = inspectWithKeys($user, $parent, str_split("oNew\033JA!\033xdd uuuuuq"));
+    expect($screen)->toContain('Dismissed', '[x] New!', 'Undone.');
+    expect($parent->subtasks()->pluck('id')->all())->toBe([$first->id, $second->id]);
+    expect($parent->subtasks()->pluck('title')->all())->toBe(['One', 'Two']);
+});
+
+test('dismissing a nested task needs confirmation and undo restores its exact descendants', function () {
+    $user = User::factory()->create();
+    $parent = $user->inbox()->tasks()->create(['title' => 'Parent'])->refresh();
+    $shell = new TaskShell($user);
+    $child = $shell->addSubtask($parent, 'Child')->refresh();
+    $nested = $shell->addSubtask($child, 'Nested');
+    $edits = $shell->subtaskEdits($parent);
+    expect(fn () => $edits->dismiss($child, false))->toThrow(TaskChangedException::class);
+    $edits->dismiss($child, true);
+    expect($parent->subtasks()->exists())->toBeFalse();
+    expect($nested->fresh()->trashed())->toBeTrue();
+    expect($edits->undo())->toBe($child->id);
+    expect($nested->fresh()->trashed())->toBeFalse();
+    expect($parent->subtasks()->sole()->id)->toBe($child->id);
+});
+
+test('undo refuses to overwrite a concurrent change or remove a new descendant', function () {
+    $user = User::factory()->create();
+    $parent = $user->inbox()->tasks()->create(['title' => 'Parent'])->refresh();
+    $shell = new TaskShell($user);
+    $edits = $shell->subtaskEdits($parent);
+    $child = $edits->insert('Draft', null);
+    $shell->addSubtask($child->fresh(), 'Nested');
+    expect(fn () => $edits->undo())->toThrow(TaskChangedException::class);
+    $edits->rename($child->fresh(), 'Final');
+    $child->fresh()->update(['title' => 'Other session']);
+    expect(fn () => $edits->undo())->toThrow(TaskChangedException::class);
+    expect($parent->subtasks()->sole()->title)->toBe('Other session');
+});

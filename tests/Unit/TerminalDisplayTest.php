@@ -4,6 +4,7 @@ use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBrowser;
 use App\Console\Terminal\TaskShell;
+use App\Console\Terminal\TerminalFrame;
 use App\Enums\PlanningDestination;
 use App\Models\Task;
 use App\Models\TodoList;
@@ -107,3 +108,11 @@ test('schedule consumes exactly one more key and can cancel', function (string $
     ["\033", null],
     ['x', null],
 ]);
+
+test('long task titles leave room for the project label and progress on narrow screens', function () {
+    $frame = new TerminalFrame(38);
+    $line = $frame->row(str_repeat('字', 40), true, '1/3', project: 'hpsII');
+    $plain = preg_replace('/\x1b\[[0-9;]*m/', '', $line);
+    expect($plain)->toContain('…  #hpsII', '1/3');
+    expect(mb_strwidth($plain))->toBe(38);
+});

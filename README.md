@@ -176,11 +176,21 @@ prompt for text you prefer to keep out of shell history. Dates use Europe/Amster
 ## Terminal shortcuts
 
 With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive board.
-Press Enter to inspect a task. Inside an open task, press `a` to add a subtask,
-type its title and press Enter. Repeat to add more, or submit a blank title to cancel.
-Use `j/k` or the arrow keys to select a subtask, `x` to complete or reopen it,
-`e` to rename it and Enter to inspect it. Press `q` to go back one level.
-Completing all subtasks leaves the parent open until you complete it yourself.
+Press Enter to inspect a task. Its project appears beside its title as `#Project`.
+Press `n` to edit the open task’s notes in Vim. To edit a child’s notes, open
+that child with Enter first. Save with `:wq` or discard with `:q!`.
+
+In the inspector, use `j/k` or the arrows to select a subtask. Press `o` to
+insert below, `O` above, `i` to edit at the start, or `A` to append. Enter saves
+each nonblank line immediately and opens the next. Escape saves the current
+nonblank line and returns to normal mode. Ctrl+C cancels the current line.
+The single-entry shortcuts `a` (add) and `e` (rename) still work.
+
+Use `x` to complete or reopen, `J/K` to move down or up, `dd` to dismiss and
+`u` to undo subtask edits in the current inspector session. Vim has its own
+undo for notes. Press `?` for help or `q` to go back one level. Completing all
+subtasks leaves the parent open until you complete it yourself.
+
 Use `/` to search and `:` for the command palette.
 
 ```sh

@@ -94,7 +94,7 @@ class Todo extends Command
     {
         $renderer = new Renderer($this->terminal);
         $editor = new NoteEditor($board, $renderer);
-        $browser = new TaskBrowser($renderer, $this->key(...), $shell);
+        $browser = new TaskBrowser($renderer, $this->key(...), $shell, $this->withRawInput(...));
         $picker = new ProjectPicker($renderer, $this->key(...), $board);
         $ideaScreen = null;
         $message = '';
@@ -250,32 +250,49 @@ class Todo extends Command
         }
     }
 
+    private ?string $pendingKey = null;
+
     private function key(): string|false
+    {
+        return $this->withRawInput(fn ($read) => $read());
+    }
+
+    private function withRawInput(callable $run): mixed
     {
         $this->terminal->setTty('-icanon -echo -isig -ixon min 1 time 0');
         try {
-            $key = fgetc(STDIN);
-            if ($key !== "\033") {
-                return $key;
-            }
-
-            // Consume a whole escape sequence so a left arrow cannot trigger Dismiss.
-            $sequence = $key;
-            $write = $except = null;
-            while (strlen($sequence) < 32) {
-                $read = [STDIN];
-                if (! stream_select($read, $write, $except, 0, 50000) || ($next = fgetc(STDIN)) === false) {
-                    break;
-                }
-                $sequence .= $next;
-                if (strlen($sequence) === 2 ? ! in_array($next, ['[', 'O'], true) : ord($next) >= 64) {
-                    break;
-                }
-            }
-
-            return $sequence;
+            return $run($this->readKey(...));
         } finally {
             $this->terminal->restoreTty();
         }
+    }
+
+    private function readKey(): string|false
+    {
+        $key = $this->pendingKey ?? fgetc(STDIN);
+        $this->pendingKey = null;
+        if ($key !== "\033") {
+            return $key;
+        }
+
+        // Consume arrows as a unit, but preserve a command typed just after Escape.
+        $sequence = $key;
+        $write = $except = null;
+        while (strlen($sequence) < 32) {
+            $read = [STDIN];
+            if (! stream_select($read, $write, $except, 0, 30000) || ($next = fgetc(STDIN)) === false) {
+                break;
+            }
+            if (strlen($sequence) === 1 && ! in_array($next, ['[', 'O'], true)) {
+                $this->pendingKey = $next;
+                break;
+            }
+            $sequence .= $next;
+            if (strlen($sequence) > 2 && ord($next) >= 64) {
+                break;
+            }
+        }
+
+        return $sequence;
     }
 }

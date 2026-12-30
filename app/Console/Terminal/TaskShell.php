@@ -124,6 +124,16 @@ class TaskShell
         return $matches->sole();
     }
 
+    public function editNotes(Task $task, Renderer $renderer): string
+    {
+        return (new NoteEditor($this->board, $renderer))->edit($task);
+    }
+
+    public function subtaskEdits(Task $parent): SubtaskEdits
+    {
+        return new SubtaskEdits($parent, $this->user, $this->board);
+    }
+
     public function addSubtask(Task $parent, string $title): Task
     {
         return $this->board->addSubtask($parent, $title);
@@ -183,7 +193,7 @@ class TaskShell
             return 'Idea · '.$row->title.($row->archived_at ? ' [archived]' : '');
         }
 
-        return "$row->id  $row->title".($row->project ? '  +'.$row->project->name : '')
+        return "$row->id  $row->title".($row->project ? '  #'.$row->project->name : '')
             .($row->maybe_on ? '  [if time permits]' : '').($row->blocked ? '  [blocked]' : '')
             .($row->remind_on ? '  [reminder '.$row->remind_on.']' : '').($row->isComplete() ? '  [done]' : '');
     }

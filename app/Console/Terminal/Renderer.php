@@ -28,15 +28,15 @@ class Renderer
             if ($row instanceof TodoList) {
                 return [$row->name, $row->open_project_tasks_count.' open'];
             }
-            $context = $list->system_key ? $row->project?->name : $list->urgency($row);
+            $project = $list->system_key ? $row->project?->name : $list->name;
             $details = array_filter([
                 $row->blocked ? 'Blocked' : ($row->maybe_on ? 'Maybe' : ''),
-                $row->blocked && ! $list->system_key ? '' : $context,
+                $row->blocked || $list->system_key ? '' : $list->urgency($row),
                 $row->subtasks_count ? "$row->done_count/$row->subtasks_count" : '',
                 $row->remind_on,
             ]);
 
-            return [$row->title, implode(' · ', $details), (bool) $row->remind_on];
+            return [$row->title, implode(' · ', $details), (bool) $row->remind_on, $project];
         }, section: $section);
     }
 
@@ -69,12 +69,13 @@ class Renderer
                 $bottom[] = $frame->muted(trim($hint));
             }
         }
-        $capacity = max(1, $height - count($lines) - count($bottom));
+        $header = count($lines);
+        $capacity = max(1, $height - $header - count($bottom));
         $start = max(0, ($cursor ?? 0) - $capacity + 1);
         foreach ($rows->slice($start, $capacity) as $i => $row) {
             $label = $labelFor($row);
-            [$text,$detail,$reminder] = array_pad((array) $label, 3, null);
-            $lines[] = $frame->row($text, $i === $cursor, $detail ?? '', (bool) $reminder, str_starts_with($text, '[x] '));
+            [$text,$detail,$reminder,$project] = array_pad((array) $label, 4, null);
+            $lines[] = $frame->row($text, $i === $cursor, $detail ?? '', (bool) $reminder, str_starts_with($text, '[x] '), $project);
         }
         if ($rows->isEmpty()) {
             $lines[] = $frame->muted('  '.$empty);
@@ -82,13 +83,40 @@ class Renderer
         $lines = array_pad($lines, max(0, $height - count($bottom)), '');
         $lines = array_slice([...$lines, ...$bottom], 0, $height);
 
+        $this->selectedLine = $header + ($cursor ?? 0) - $start + 1;
+
         return "\033[?25l\033[H\033[2J  ".implode("\r\n  ", $lines);
     }
 
-    public function wrap(string $text): Collection
+    private int $selectedLine = 1;
+
+    public function inputLine(string $text, int $cursor, string $error): void
+    {
+        $width = max(2, $this->terminal->cols() - 10);
+        $left = TaskShell::clean(mb_substr($text, 0, $cursor));
+        $right = TaskShell::clean(mb_substr($text, $cursor));
+        while (mb_strwidth($left) >= $width) {
+            $left = mb_substr($left, 1);
+        }
+        $visible = mb_strimwidth($left.$right, 0, $width);
+        $column = 9 + mb_strwidth($left);
+        $row = max(1, $this->selectedLine);
+        if ($error !== '') {
+            echo "\033[".$this->terminal->lines().";1H\033[K".$this->clean($error);
+        }
+        echo "\033[{$row};1H\033[K  \033[1;35m▎\033[0m [ ] ".$visible."\033[{$row};{$column}H";
+    }
+
+    public function wrapWidth(): int
     {
         $this->terminal->initDimensions();
-        $width = max(4, $this->terminal->cols() - 7);
+
+        return max(4, $this->terminal->cols() - 7);
+    }
+
+    public function wrap(string $text, ?int $width = null): Collection
+    {
+        $width ??= $this->wrapWidth();
         $lines = collect();
         foreach (explode("\n", $text) as $paragraph) {
             while (mb_strwidth($paragraph) > $width) {

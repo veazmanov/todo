@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 class TaskBrowser
 {
-    public function __construct(private Renderer $renderer, private Closure $readKey, private TaskShell $shell) {}
+    public function __construct(private Renderer $renderer, private Closure $readKey, private TaskShell $shell, private ?Closure $withRawInput = null) {}
 
     public function search(): void
     {
@@ -87,7 +87,7 @@ class TaskBrowser
             };
             $previous = $date;
 
-            return [$task->title.($task->project ? ' · '.$task->project->name : ''), $heading, $date <= $today];
+            return [$task->title, $heading, $date <= $today, $task->project?->name];
         };
     }
 
@@ -131,38 +131,80 @@ class TaskBrowser
             return;
         }
 
+        $edits = $this->shell->subtaskEdits($row);
         $message = '';
         [$lines, $targets] = $this->taskLines($row);
         $cursor = array_key_first($targets) ?? 0;
         while (true) {
             $child = $targets[$cursor] ?? null;
             $footer = $child
-                ? ($child->isComplete() ? 'x Reopen' : 'x Complete').'   e Rename   Enter Open   a Add subtask   j/k Select   q Back'
-                : 'a Add subtask   j/k Scroll   Enter or q Back';
-            echo $this->renderer->screen('Inspector', $lines, $cursor, $message, [$footer], '', fn ($line) => $line);
+                ? ($child->isComplete() ? 'x Reopen' : 'x Complete').'   i/A Edit   Enter Open   u Undo'
+                : 'a Add subtask   j/k Scroll   q Back';
+            echo $this->renderer->screen('Inspector', $lines, $cursor, $message,
+                ['NORMAL   o/O Insert   n Notes   ? Help   q Back', $footer], '', fn ($line) => $line);
             $message = '';
             $key = KeyBindings::normalize(($this->readKey)());
             if (in_array($key, [KeyBindings::QUIT, "\033"], true) || ($key === KeyBindings::OPEN && ! $child)) {
                 return;
             }
+            $selected = $child?->id;
             try {
-                if ($key === KeyBindings::ADD) {
+                if ($key === KeyBindings::NOTES) {
+                    $message = $this->shell->editNotes($row, $this->renderer);
+                    $row->refresh();
+                } elseif ($key === '?') {
+                    $this->readLines('Subtask shortcuts', collect([
+                        'n      Edit this task’s notes in Vim', 'j/k    Select or scroll', 'o/O    Insert below / above', 'i/A    Edit from start / end',
+                        'Enter  Save line and start another in insert mode', 'Esc    Save line and return to normal mode',
+                        'Ctrl+C Discard current line', 'a/e    Add one / rename', 'x      Complete or reopen',
+                        'J/K    Move down / up', 'dd     Dismiss', 'u      Undo last edit',
+                        'Enter  Open selected subtask', 'q      Back',
+                    ]));
+
+                    continue;
+                } elseif (in_array($key, ['o', 'O'], true) || ($child && in_array($key, ['i', 'A'], true))) {
+                    $edit = fn (Closure $read) => $this->insertMode($row, $child, $key, $edits, $read);
+                    $selected = $this->withRawInput ? ($this->withRawInput)($edit) : $edit($this->readKey);
+                } elseif ($key === 'u') {
+                    $id = $edits->undo();
+                    if ($id === null) {
+                        $message = 'Nothing to undo.';
+
+                        continue;
+                    }
+                    $selected = $id;
+                    $message = 'Undone.';
+                } elseif ($key === KeyBindings::ADD) {
                     $name = $this->renderer->ask('New subtask');
                     if ($name === '') {
                         continue;
                     }
-                    $child = $this->shell->addSubtask($row, $name);
+                    $selected = $edits->insert($name, null)->id;
                     $message = 'Added subtask · '.$name;
                 } elseif ($child && $key === KeyBindings::COMPLETE) {
-                    $this->shell->toggleSubtask($row, $child);
+                    $edits->toggle($child);
                 } elseif ($child && $key === KeyBindings::RENAME) {
                     $name = $this->renderer->ask('New title');
                     if ($name === '') {
                         continue;
                     }
-                    $this->shell->renameSubtask($row, $child, $name);
+                    $edits->rename($child, $name);
+                } elseif ($child && in_array($key, ['J', 'K'], true)) {
+                    $edits->move($child, $key === 'J' ? 1 : -1);
+                } elseif ($child && $key === 'd') {
+                    echo "\r\033[K  d · press d again to dismiss";
+                    if (($this->readKey)() !== 'd') {
+                        continue;
+                    }
+                    $nested = $child->subtasks()->exists();
+                    if ($nested && $this->renderer->ask('Dismiss subtask and all its children?', 'y confirms') !== 'y') {
+                        continue;
+                    }
+                    $edits->dismiss($child, $nested);
+                    $message = 'Dismissed · u to undo';
                 } elseif ($child && $key === KeyBindings::OPEN) {
                     $this->inspect($child);
+                    $row->load('subtasks');
                 } else {
                     $cursor = $this->navigate($key, $cursor, $lines->count());
 
@@ -173,10 +215,42 @@ class TaskBrowser
 
                 continue;
             }
-            $row->load('subtasks');
             [$lines, $targets] = $this->taskLines($row);
-            $cursor = collect($targets)->search(fn (Task $target) => $target->is($child)) ?: 0;
+            $index = collect($targets)->search(fn (Task $target) => $target->id === $selected);
+            $cursor = $index === false ? min($cursor, array_key_last($targets) ?? 0) : $index;
         }
+    }
+
+    private function insertMode(Task $parent, ?Task $child, string $key, SubtaskEdits $edits, Closure $read): ?int
+    {
+        $input = new SubtaskInput($this->renderer, $read);
+        $editing = in_array($key, ['i', 'A'], true);
+        $above = $key === 'O';
+        do {
+            [$lines,$targets] = $this->taskLines($parent);
+            $indexes = $child ? array_keys(array_filter($targets, fn ($task) => $task->is($child))) : array_keys($targets);
+            if ($editing) {
+                $index = $indexes[0];
+                $lines->splice($index, count($indexes), ['']);
+            } else {
+                $index = $indexes ? ($above ? $indexes[0] : end($indexes) + 1) : $lines->count();
+                $lines->splice($index, 0, ['']);
+            }
+            $next = $input->line($lines, $index, $editing ? $child->title : '', $key === 'A',
+                function ($text) use ($edits, &$child, $editing, $above, $parent) {
+                    if ($editing) {
+                        if ($text !== $child->title) {
+                            $edits->rename($child, $text);
+                        }
+                    } else {
+                        $child = $edits->insert($text, $child, $above);
+                    }
+                    $child = $parent->subtasks->find($child->id);
+                });
+            $editing = $above = false;
+        } while ($next);
+
+        return $child?->id;
     }
 
     private function readLines(string $title, Collection $lines): void
@@ -196,9 +270,10 @@ class TaskBrowser
     {
         $lines = collect();
         $targets = [];
+        $width = $this->renderer->wrapWidth();
         foreach (self::parts($row) as $part) {
             if ($part instanceof Task) {
-                foreach ($this->renderer->wrap(self::childLabel($part)) as $line) {
+                foreach ($this->renderer->wrap(self::childLabel($part), $width) as $line) {
                     $targets[$lines->count()] = $part;
                     $lines->push($line);
                 }
@@ -206,7 +281,7 @@ class TaskBrowser
                 if ($lines->isNotEmpty()) {
                     $lines->push('');
                 }
-                $lines = $lines->concat($this->renderer->wrap($part));
+                $lines = $lines->concat($this->renderer->wrap($part, $width));
             }
         }
 

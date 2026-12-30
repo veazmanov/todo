@@ -62,17 +62,20 @@ final class TerminalFrame
         return $this->paint(self::MUTED, $this->fit($text, $this->width));
     }
 
-    public function row(string $label, bool $selected, string $detail = '', bool $reminder = false, bool $complete = false): string
+    public function row(string $label, bool $selected, string $detail = '', bool $reminder = false, bool $complete = false, ?string $project = null): string
     {
         $available = $this->width - 3;
         $detail = $this->fit($detail, (int) ($available * 0.4));
-        $label = $this->fit($label, $available - ($detail === '' ? 0 : mb_strwidth($detail) + 2));
-        $gap = str_repeat(' ', max(0, $available - mb_strwidth($label.$detail)));
+        $space = $available - ($detail === '' ? 0 : mb_strwidth($detail) + 2);
+        $tag = $project !== null && $space >= 10 ? '  '.$this->fit('#'.$project, (int) ($space * 0.4)) : '';
+        $label = $this->fit($label, $space - mb_strwidth($tag));
+        $gap = str_repeat(' ', max(0, $available - mb_strwidth($label.$detail.$tag)));
         $prefix = $selected ? $this->paint(self::ACCENT, '▎') : ' ';
         $style = $selected ? self::SELECTED : '39';
         $meta = $reminder ? self::AMBER : self::MUTED;
 
-        return $prefix.$this->paint($style.($complete ? ';'.self::GREEN : ''), ' '.$label.$gap)
+        return $prefix.$this->paint($style.($complete ? ';'.self::GREEN : ''), ' '.$label)
+            .$this->paint($style.';38;2;158;177;232', $tag.$gap)
             .($detail === '' ? '' : $this->paint($style.';'.$meta, $detail)).' ';
     }
 
