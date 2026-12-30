@@ -48,16 +48,17 @@ final class TerminalFrame
         foreach (KeyBindings::VIEWS as $key => $view) {
             $keys[is_string($view) ? $view : $view->value] = $key;
         }
+        $tabs['reminders'] = 'Reminders';
+        $keys['reminders'] = KeyBindings::REMINDERS;
         $labels = [];
         foreach ($tabs as $id => $label) {
             $style = $id === $section ? self::ACCENT : self::MUTED;
-            $offset = stripos($label, $keys[$id]);
-            $labels[] = $this->paint($style, ($id === $section ? '• ' : '').substr($label, 0, $offset))
-                .$this->paint('1;4;38;2;122;218;208', $label[$offset])
-                .$this->paint($style, substr($label, $offset + 1));
+            $labels[] = ($id === $section ? $this->paint($style, '• ') : '')
+                .$this->paint('1;4;38;2;122;218;208', $keys[$id])
+                .$this->paint($style, ' '.$label);
         }
 
-        return implode($this->width >= 54 ? '   ' : '  ', $labels);
+        return implode($this->width >= 77 ? '   ' : '  ', $labels);
     }
 
     public function rule(): string

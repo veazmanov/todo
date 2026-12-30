@@ -117,10 +117,54 @@ test('long task titles leave room for the project label and progress on narrow s
     expect(mb_strwidth($plain))->toBe(38);
 });
 
-test('navigation underlines the real shortcut letters including the d inside Ideas', function () {
+test('navigation shows the exact case of each shortcut beside its label', function () {
     $tabs = (new TerminalFrame(80))->tabs('ideas');
     preg_match_all('/\x1b\[1;4;[0-9;]+m(.)/u', $tabs, $matches);
-    expect($matches[1])->toBe(['T', 'I', 'W', 'P', 'S', 'd']);
+    expect($matches[1])->toBe(['t', 'i', 'w', 'p', 'S', 'd', 'r']);
     expect(KeyBindings::VIEWS['d'])->toBe('ideas');
     expect(KeyBindings::VIEWS['i'])->toBe(PlanningDestination::Inbox);
+});
+
+test('reminders and help remain visible on populated boards at different terminal sizes', function (int $width) {
+    $terminal = new class extends Terminal
+    {
+        public int $width;
+
+        public function lines(): int
+        {
+            return 10;
+        }
+
+        public function cols(): int
+        {
+            return $this->width;
+        }
+    };
+    $terminal->width = $width;
+    $list = new TodoList(['name' => 'This Week', 'system_key' => 'this-week']);
+    $task = (new Task(['title' => 'Write']))->setRelation('project', null);
+    $screen = (new Renderer($terminal))->render($list, collect([$task, $task]), 0, '');
+    $plain = preg_replace('/\x1b\[[?;0-9]*[A-Za-z]/', '', $screen);
+    expect($plain)->toContain('r Reminders', '? Help');
+    if ($width >= 75) {
+        expect($plain)->toContain('i Inbox', 'S Someday', 'd Ideas', '• w Week');
+    }
+    foreach (explode("\r\n", $plain) as $line) {
+        expect(mb_strwidth($line))->toBeLessThan($width);
+    }
+})->with([40, 74, 75, 80, 81, 92]);
+
+test('help pages are reachable from an empty list and wrap back to the current view', function () {
+    $keys = ["\t", ']', '[', "\033[Z", 'q'];
+    $browser = new TaskBrowser(new Renderer(new Terminal), function () use (&$keys) {
+        return array_shift($keys) ?? 'q';
+    }, new TaskShell(new User));
+    ob_start();
+    try {
+        $browser->help(KeyBindings::commands(false, false, false));
+    } finally {
+        $screen = ob_get_clean();
+    }
+    expect($screen)->toContain('Open reminders', 'Refresh the current list', 'Navigation', 'Tasks', 'Inspect the selected task');
+    expect(substr_count($screen, 'This view ·'))->toBe(2);
 });

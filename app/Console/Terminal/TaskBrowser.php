@@ -38,17 +38,22 @@ class TaskBrowser
         $cursor = 0;
         $message = '';
         while (true) {
-            $footer = $editor ? 'A AI   R Refresh   q Back' : 'R Refresh   q Back';
+            $footer = $editor ? 'A AI   R Refresh' : 'R Refresh';
             if ($rows->isNotEmpty()) {
                 $footer = ($editor ? 'n Notes   ' : '').'j/k Select   Enter Inspect   '.$footer;
             }
-            echo $this->renderer->screen($title, $rows, $cursor, $message, [$footer],
+            echo $this->renderer->screen($title, $rows, $cursor, $message, ['? Help   q Back   '.$footer],
                 $editor ? 'No open reminders' : 'No matches',
                 $editor ? $this->reminderLabels() : TaskShell::describe(...));
             $message = '';
             $key = KeyBindings::normalize(($this->readKey)());
             if (in_array($key, [KeyBindings::QUIT, "\033"], true)) {
                 return;
+            }
+            if ($key === '?') {
+                $this->help([], $editor ? 'Reminders' : 'Search');
+
+                continue;
             }
             $edit = $editor && $key === KeyBindings::NOTES && $rows->isNotEmpty();
             $inspect = $key === KeyBindings::OPEN && $rows->isNotEmpty();
@@ -112,15 +117,37 @@ class TaskBrowser
         return isset(KeyBindings::MOVES[$key]) ? $key : null;
     }
 
-    public function help(array $commands): void
+    public function help(array $commands, string $start = 'This view'): void
     {
-        $commands = ['j/k' => 'Select', ':' => 'Command palette'] + $commands;
-        if (! isset($commands[KeyBindings::SEARCH])) {
-            $commands['/'] = 'Search tasks, projects and ideas';
+        $pages = ShortcutGuide::pages($commands);
+        if ($start === 'Inspector') {
+            $pages = ['Inspector' => $commands] + $pages;
+            unset($pages['This view']);
+        } elseif (! $commands) {
+            unset($pages['This view']);
         }
-        unset($commands[KeyBindings::GLOBAL_SEARCH]);
-        $labels = collect($commands)->map(fn ($label, $key) => str_pad($key, 8).$label)->values();
-        $this->readLines('Keyboard shortcuts', $labels);
+        $names = array_keys($pages);
+        $page = array_search($start, $names, true);
+        $cursor = 0;
+        while (true) {
+            $name = $names[$page];
+            $text = collect($pages[$name])->map(fn ($label, $key) => $key.str_repeat(' ', max(2, 11 - mb_strwidth($key))).$label)->implode("\n");
+            $lines = $this->renderer->wrap($text);
+            $heading = $name.' · '.($page + 1).'/'.count($pages);
+            echo $this->renderer->screen($heading, $lines, $cursor, '',
+                ['Tab Next   q Back   j/k Scroll   [ ] Previous / next'], '', fn ($line) => $line);
+            $key = KeyBindings::normalize(($this->readKey)());
+            if (in_array($key, ['q', '?', KeyBindings::OPEN, "\033"], true)) {
+                return;
+            }
+            if (in_array($key, ["\t", ']', '[', "\033[C", "\033[D", "\033[Z"], true)) {
+                $step = in_array($key, ['[', "\033[D", "\033[Z"], true) ? -1 : 1;
+                $page = ($page + $step + count($pages)) % count($pages);
+                $cursor = 0;
+            } else {
+                $cursor = $this->navigate($key, $cursor, $lines->count());
+            }
+        }
     }
 
     public function inspect(Task|Idea|TodoList $row): void
@@ -153,13 +180,7 @@ class TaskBrowser
                     $message = $this->shell->editNotes($row, $this->renderer);
                     $row->refresh();
                 } elseif ($key === '?') {
-                    $this->readLines('Subtask shortcuts', collect([
-                        'n      Edit this task’s notes in Vim', 'j/k    Select or scroll', 'o/O    Insert below / above', 'i/A    Edit from start / end',
-                        'Enter  Save line and start another in insert mode', 'Esc    Save line and return to normal mode',
-                        'Ctrl+C Discard current line', 'a/e    Add one / rename', 'x      Complete or reopen',
-                        'J/K    Move down / up', 'dd     Dismiss', 'u      Undo last edit',
-                        'Enter  Open selected subtask', 'q      Back',
-                    ]));
+                    $this->help([], 'Subtasks');
 
                     continue;
                 } elseif (in_array($key, ['o', 'O'], true) || ($child && in_array($key, ['i', 'A'], true))) {
@@ -256,9 +277,14 @@ class TaskBrowser
     {
         $cursor = 0;
         while (true) {
-            echo $this->renderer->screen($title, $lines, $cursor, '', ['j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
+            echo $this->renderer->screen($title, $lines, $cursor, '', ['? Help   j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
             $key = KeyBindings::normalize(($this->readKey)());
-            if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033", '?'], true)) {
+            if ($key === '?') {
+                $this->help(['j/k' => 'Scroll read-only details', 'Enter' => 'Back', 'q' => 'Back'], 'Inspector');
+
+                continue;
+            }
+            if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033"], true)) {
                 return;
             }
             $cursor = $this->navigate($key, $cursor, $lines->count());
@@ -341,7 +367,7 @@ class TaskBrowser
         $cursor = 0;
         while (true) {
             $matches = collect($actions)->filter(fn ($name) => mb_stripos($name, $query) !== false);
-            $labels = $matches->map(fn ($name, $key) => "$key   $name")->values();
+            $labels = $matches->map(fn ($name, $key) => ($key === KeyBindings::GLOBAL_SEARCH ? (isset($actions['/']) ? ':' : '/') : $key).'   '.$name)->values();
             echo $this->renderer->screen("Commands · $query", $labels, $cursor, '',
                 [' Type to filter   Tab Next   Enter Run   Esc Cancel'], 'No matches', fn ($line) => $line);
             $key = ($this->readKey)();

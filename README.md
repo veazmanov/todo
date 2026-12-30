@@ -109,7 +109,10 @@ Copy bin/todo-remote to a directory on PATH on the Mac or Fedora host with
 a working `ssh hetzner` alias. On the application server the launcher runs
 directly. The launcher sends log output to stderr. No local database is needed.
 
-The underlined letters show the shortcuts. Use `t` for Today, `i` for Inbox,
+Each highlighted key is case-sensitive. Press `?` for the current shortcuts,
+Tab or right arrow for the next topic, Shift+Tab or left arrow for the previous
+topic, and `j/k` to scroll. Press `q` or Escape to close help.
+Use `r` for Reminders and `R` for Refresh. Use `t` for Today, `i` for Inbox,
 `p` for Projects, `w` for This Week, uppercase `S` for Someday and `d` for Ideas.
 Press `s` for scheduling options. Subtasks move with their parent.
 

@@ -54,7 +54,7 @@ class TaskShell
             throw new InvalidArgumentException('Unexpected arguments. Try todo help.');
         }
         if ($command === 'help') {
-            return ['todo [today|week|inbox|someday|projects|reminders|due|agent]', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo --maybe "Title" [+Project] (also --today, --week, --inbox, --someday)', 'todo search TEXT   todo ID done   todo morning'];
+            return ['todo opens the board. Press ? for shortcuts and Tab for more help.', 'todo [today|week|inbox|maybe|someday|projects|agent]', 'todo reminders (all)   todo scheduled (future)   todo due (today and overdue)', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo --maybe "Title" [+Project] (also --today, --week, --inbox, --someday)', 'todo search TEXT   todo ID done   todo agenda   todo morning'];
         }
         if ($command === 'projects') {
             return $this->board->rows(null)->map(self::describe(...))->all();

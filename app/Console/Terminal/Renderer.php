@@ -49,8 +49,9 @@ class Renderer
         $height = max(1, $this->terminal->lines());
         $frame = new TerminalFrame(max(4, $this->terminal->cols() - 4));
         $lines = [$frame->heading($title)];
-        if ($section && $height >= 8 && $frame->width >= 49) {
+        if ($section && $height >= 8 && $frame->width >= 71) {
             $lines[] = $frame->tabs($section);
+            unset($footer[KeyBindings::REMINDERS]);
         }
         if ($height >= 7 && ($cursor !== null || $height >= 10)) {
             $lines[] = $frame->rule();
@@ -66,6 +67,9 @@ class Renderer
             $bottom[] = $frame->rule();
         }
         if ($section) {
+            if (isset($footer[KeyBindings::REMINDERS])) {
+                $footer = [KeyBindings::REMINDERS => 'Reminders'] + $footer;
+            }
             $bottom[] = $frame->shortcuts($footer);
         } else {
             foreach (array_filter($footer) as $hint) {
