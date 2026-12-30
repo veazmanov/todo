@@ -95,23 +95,31 @@ final class KeyBindings
                     $commands += [self::TO_TASK => 'Promote to task', self::TO_PROJECT => 'Promote to project'];
                 }
             }
+        } elseif ($projects) {
+            $commands[self::ARCHIVES] = $archive ? 'View active projects' : 'View archived projects';
+            if (! $archive) {
+                $commands[self::ADD] = 'New project';
+                $commands[self::UNDO] = 'Undo last task change';
+            }
+            if ($selected) {
+                $commands[self::ARCHIVE] = $archive ? 'Restore project' : 'Archive project';
+                $commands[self::OPEN] = $archive ? 'Inspect project' : 'Open selected project';
+            }
         } else {
             $commands[self::UNDO] = 'Undo last edit, dismissal or completion';
             if ($planning) {
                 $commands['O'] = 'Insert above';
             }
-            $commands[$projects ? self::ADD : self::INSERT] = $projects ? 'New project' : 'Add task';
+            $commands[self::INSERT] = 'Add task';
             if ($selected) {
-                $commands[self::OPEN] = $projects ? 'Open selected project' : 'Inspect task';
-                if (! $projects) {
-                    if ($planning) {
-                        $commands += ['J' => 'Move down', 'K' => 'Move up', 'E' => 'Append to title'];
-                    }
-                    foreach (self::scheduleLabels($linked) as $key => $label) {
-                        $commands[$key] = 'Schedule · '.$label;
-                    }
-                    $commands += [self::COMPLETE => 'Complete task', self::DISMISS => 'Dismiss task'];
+                $commands[self::OPEN] = 'Inspect task';
+                if ($planning) {
+                    $commands += ['J' => 'Move down', 'K' => 'Move up', 'E' => 'Append to title'];
                 }
+                foreach (self::scheduleLabels($linked) as $key => $label) {
+                    $commands[$key] = 'Schedule · '.$label;
+                }
+                $commands += [self::COMPLETE => 'Complete task', self::DISMISS => 'Dismiss task'];
             }
         }
         if ($selected && ! $projects) {

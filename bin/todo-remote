@@ -14,6 +14,8 @@ remote() {
 # Only fixed modes enter the remote shell. Keep argument boundaries and data on stdin.
 if [ "$#" -eq 0 ]; then
     remote -t open
+elif [ "$#" -eq 2 ] && [ "$1" = agent ] && [ "$2" = rename-projects ]; then
+    remote -t rename-projects
 elif [ "$#" -eq 1 ] && [ "$1" = agent ]; then
     remote -t agent
 elif [ "$#" -eq 1 ] && { [ "$1" = morning ] || [ "$1" = agenda ]; }; then

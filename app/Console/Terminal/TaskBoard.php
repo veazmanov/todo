@@ -37,10 +37,10 @@ class TaskBoard
         return $this->user->planningList($key);
     }
 
-    public function rows(?TodoList $list): Collection
+    public function rows(?TodoList $list, bool $archive = false): Collection
     {
         if (! $list) {
-            return $this->user->openProjects()
+            return $this->user->todoLists()->projects()->whereNull('finished_at', 'and', $archive)
                 ->withCount('openProjectTasks')->orderBy('position')->get();
         }
 
@@ -187,6 +187,20 @@ class TaskBoard
 
                 return $checked;
             };
+        });
+    }
+
+    public function toggleArchive(TodoList $shown): void
+    {
+        DB::transaction(function () use ($shown) {
+            $project = $this->user->todoLists()->projects()->lockForUpdate()->findOrFail($shown->id);
+            if ($project->getRawOriginal('finished_at') !== $shown->getRawOriginal('finished_at')) {
+                throw new TaskChangedException('Project changed. Review the refreshed list.');
+            }
+            if ($project->finished_at && $this->projects()->contains(fn ($row) => mb_strtolower($row->name) === mb_strtolower($project->name))) {
+                throw ValidationException::withMessages(['name' => 'An open project already has that name.']);
+            }
+            $project->update(['finished_at' => $project->finished_at ? null : now()]);
         });
     }
 

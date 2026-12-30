@@ -70,7 +70,7 @@ class AgentSession
         }
     }
 
-    private function token(): ?string
+    public function token(): ?string
     {
         if ($token = config('todo.inference_token')) {
             return $token;

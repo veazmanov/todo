@@ -54,7 +54,7 @@ class TaskShell
             throw new InvalidArgumentException('Unexpected arguments. Try todo help.');
         }
         if ($command === 'help') {
-            return ['todo opens the board. Press ? for shortcuts and Tab for more help.', 'todo [today|week|inbox|maybe|someday|projects|agent]', 'todo reminders (all)   todo scheduled (future)   todo due (today and overdue)', 'todo project "Name"', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo --maybe "Title" [+Project] (also --today, --week, --inbox, --someday)', 'todo search TEXT   todo ID done   todo agenda   todo morning'];
+            return ['todo opens the board. Press ? for shortcuts and Tab for more help.', 'todo [today|week|inbox|maybe|someday|projects|agent]', 'todo reminders (all)   todo scheduled (future)   todo due (today and overdue)', 'todo project "Name"   todo agent rename-projects', 'todo add "Title" [+Project] [@today|@week|@inbox|@maybe|@someday]', 'todo --maybe "Title" [+Project] (also --today, --week, --inbox, --someday)', 'todo search TEXT   todo ID done   todo agenda   todo morning'];
         }
         if ($command === 'projects') {
             return $this->board->rows(null)->map(self::describe(...))->all();
@@ -187,7 +187,7 @@ class TaskShell
     public static function describe(Task|TodoList|Idea $row): string
     {
         if ($row instanceof TodoList) {
-            return 'Project · '.$row->name.($row->finished_at ? ' [finished]' : '');
+            return 'Project · '.$row->name.($row->finished_at ? ' [archived]' : '');
         }
         if ($row instanceof Idea) {
             return 'Idea · '.$row->title.($row->archived_at ? ' [archived]' : '');

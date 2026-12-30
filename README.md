@@ -250,3 +250,16 @@ To change an existing reminder, try `Move my flight reminder to 3 January 2027`.
 The app searches open reminders locally. If several match, repeat the request
 with the task ID, e.g. `Move reminder #42 to 3 January 2027`. If asked for an
 exact date, use `YYYY-MM-DD`. Check the old and new dates and confirm with y.
+
+### Project archive and naming
+
+In Projects (`p`), press `z` to archive a project and `Z` to browse the archive.
+Press `z` on an archived project to restore it. This shares the web app’s finished
+status. Tasks, their schedules and links are retained.
+
+Run `todo agent rename-projects` to send just the project names (including archived
+ones) to Hetzner for kebab-case suggestions. System lists are excluded.
+Use j/k to navigate, Space to select, e to edit and select, a to select all changes
+or clear the selection, and Enter then y to rename. Quit with q without saving.
+The review updates actual names and keeps IDs and links. Afterward use the new
+names in shell commands such as `todo add "Draft" +gift-ideas`.

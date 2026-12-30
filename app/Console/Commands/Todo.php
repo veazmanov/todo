@@ -8,6 +8,7 @@ use App\Console\Terminal\IdeaScreen;
 use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\NoteEditor;
 use App\Console\Terminal\ProjectPicker;
+use App\Console\Terminal\ProjectRenamer;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
 use App\Console\Terminal\TaskBrowser;
@@ -45,7 +46,8 @@ class Todo extends Command
         auth()->setUser($user);
         $args = $this->argument('args');
         $shell = new TaskShell($user);
-        if ($args !== [] && $args !== ['open'] && $args !== ['agent']) {
+        $rename = $args === ['agent', 'rename-projects'] || $args === ['rename-projects'];
+        if (! $rename && $args !== [] && $args !== ['open'] && $args !== ['agent']) {
             try {
                 if ($args === ['pipe']) {
                     $args = explode("\0", rtrim(stream_get_contents(STDIN), "\0"));
@@ -82,6 +84,9 @@ class Todo extends Command
         $this->terminal = new Terminal;
         echo "\033[?1049h";
         try {
+            if ($rename) {
+                return (new ProjectRenamer($user))->review(new Renderer($this->terminal), $this->key(...));
+            }
             $this->browse(new TaskBoard($user), new IdeaBoard($user), $shell);
         } finally {
             $this->terminal->restoreTty();
@@ -98,13 +103,14 @@ class Todo extends Command
         $browser = new TaskBrowser($renderer, $this->key(...), $shell, $this->withRawInput(...));
         $picker = new ProjectPicker($renderer, $this->key(...), $board);
         $ideaScreen = null;
+        $archive = false;
         $message = '';
         $list = $board->planning(PlanningDestination::Today);
         $cursor = 0;
         while (true) {
             $reading = true;
             try {
-                $rows = $ideaScreen?->rows() ?? $board->rows($list);
+                $rows = $ideaScreen?->rows() ?? $board->rows($list, $archive);
                 $reading = false;
                 if (isset($selected)) {
                     $index = $rows->search(fn ($row) => $row->id === $selected);
@@ -113,7 +119,7 @@ class Todo extends Command
                 }
                 while (true) {
                     $cursor = max(0, min($cursor, $rows->count() - 1));
-                    echo $ideaScreen?->render($rows, $cursor, $message) ?? $renderer->render($list, $rows, $cursor, $message);
+                    echo $ideaScreen?->render($rows, $cursor, $message) ?? $renderer->render($list, $rows, $cursor, $message, $archive);
                     $message = '';
                     $key = KeyBindings::normalize($this->key());
                     $row = $rows->get($cursor);
@@ -122,7 +128,7 @@ class Todo extends Command
                             ideas: $ideaScreen !== null,
                             projects: ! $ideaScreen && ! $list,
                             selected: $row !== null,
-                            archive: $ideaScreen?->archived() ?? false,
+                            archive: $ideaScreen?->archived() ?? $archive,
                             linked: (bool) $row?->project_id,
                             planning: (bool) $list?->system_key,
                         );
@@ -182,16 +188,28 @@ class Todo extends Command
                         if (! $project) {
                             continue;
                         }
+                        $archive = false;
                         $list = $project;
                         $ideaScreen = null;
                         $cursor = 0;
                     } elseif (isset(KeyBindings::VIEWS[$key])) {
+                        $archive = false;
                         $view = KeyBindings::VIEWS[$key];
                         $ideaScreen = $view === 'ideas' ? new IdeaScreen($ideas, $renderer, $editor, $picker) : null;
                         $list = $view instanceof PlanningDestination ? $board->planning($view) : null;
                         $cursor = 0;
                     } elseif ($ideaScreen) {
                         $message = $ideaScreen->handle($key, $row, $cursor);
+                    } elseif (! $list && $key === KeyBindings::ARCHIVES) {
+                        $archive = ! $archive;
+                        $cursor = 0;
+                    } elseif ($row instanceof TodoList && $key === KeyBindings::ARCHIVE) {
+                        $board->toggleArchive($row);
+                        $message = ($archive ? 'Restored ' : 'Archived ').$row->name;
+                    } elseif ($archive && $row instanceof TodoList && $key === KeyBindings::OPEN) {
+                        $browser->inspect($row);
+                    } elseif ($archive) {
+                        continue;
                     } elseif ($key === KeyBindings::UNDO) {
                         $restored = $board->undo();
                         $message = $restored ? 'Undone · '.$restored->title : 'Nothing to undo.';

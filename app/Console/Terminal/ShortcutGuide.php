@@ -66,6 +66,8 @@ final class ShortcutGuide
             ],
             'Projects' => [
                 'p' => 'Browse open projects',
+                'z' => 'Archive or restore selected project',
+                'Z' => 'Switch active / archived projects',
                 'a' => 'Create and open a project from Projects',
                 'o' => 'Add tasks inside a project in urgency order',
                 'Enter' => 'Open selected project',

@@ -10,24 +10,30 @@ class Renderer
 {
     public function __construct(private Terminal $terminal) {}
 
-    public function render(?TodoList $list, Collection $rows, int $cursor, string $message): string
+    public function render(?TodoList $list, Collection $rows, int $cursor, string $message, bool $archive = false): string
     {
         $projects = ! $list;
         $section = $list?->system_key ?? 'projects';
-        $title = $list?->name ?? 'Projects';
+        $title = $list?->name ?? ($archive ? 'Projects · Archive' : 'Projects');
         if ($list && ! $list->system_key) {
             $title = 'Projects / '.$title;
         }
         $actions = [$projects ? KeyBindings::ADD : KeyBindings::INSERT => $projects ? 'New project' : 'Add task'];
+        if ($projects) {
+            $actions = $archive ? ['Z' => 'Active'] : $actions + ['Z' => 'Archived'];
+            if ($rows->isNotEmpty()) {
+                $actions['z'] = $archive ? 'Restore' : 'Archive';
+            }
+        }
         if ($rows->isNotEmpty()) {
-            $actions += $projects ? ['Enter' => 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete'];
+            $actions += $projects ? ['Enter' => $archive ? 'Inspect' : 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete'];
         }
         if ($list?->system_key && $rows->count() > 1) {
             $actions['J/K'] = 'Move';
         }
         $actions += ['g' => 'Go to', KeyBindings::AGENT => 'AI', KeyBindings::REMINDERS => 'Reminders', '?' => 'Help', 'q' => 'Quit'];
 
-        return $this->screen($title, $rows, $cursor, $message, $actions, $list ? 'No open tasks' : 'No open projects', function ($row) use ($list) {
+        return $this->screen($title, $rows, $cursor, $message, $actions, $list ? 'No open tasks' : ($archive ? 'No archived projects' : 'No open projects'), function ($row) use ($list) {
             if ($row instanceof TodoList) {
                 return [$row->name, $row->open_project_tasks_count.' open'];
             }

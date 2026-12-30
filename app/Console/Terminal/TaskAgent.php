@@ -4,17 +4,12 @@ namespace App\Console\Terminal;
 
 use App\Enums\PlanningDestination;
 use App\Models\Task;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
-use RuntimeException;
 
 class TaskAgent
 {
-    private const ENDPOINT = 'https://inference.hetzner.com/v1/chat/completions';
-
     private const INSTRUCTIONS = <<<'PROMPT'
 Interpret one request for a personal task manager. Return only a JSON object with these fields:
 action: "reschedule", "remind", "add", "search", "list", or "clarify".
@@ -35,26 +30,8 @@ PROMPT;
     {
         $today = now(Task::TIMEZONE);
         $system = self::INSTRUCTIONS."\nToday is ".$today->format('l Y-m-d').' in '.Task::TIMEZONE.'.';
-        try {
-            $response = Http::withToken($token)->acceptJson()->withoutRedirecting()->connectTimeout(5)->timeout(30)
-                ->post(self::ENDPOINT, [
-                    'model' => config('todo.model'),
-                    'reasoning_effort' => 'low',
-                    'response_format' => ['type' => 'json_object'],
-                    'messages' => [
-                        ['role' => 'system', 'content' => $system],
-                        ['role' => 'user', 'content' => $input],
-                    ],
-                ]);
-        } catch (ConnectionException) {
-            throw new RuntimeException('Cannot reach Hetzner Inference. Nothing saved.');
-        }
-        if (! $response->successful()) {
-            throw new RuntimeException('Hetzner Inference returned HTTP '.$response->status().'. Check the token, model and usage cap.');
-        }
-        $content = $response->json('choices.0.message.content');
-        $proposal = is_string($content) ? json_decode($content, true) : null;
-        $validator = Validator::make(is_array($proposal) ? $proposal : [], [
+        $proposal = Inference::json($token, $system, $input);
+        $validator = Validator::make($proposal, [
             'action' => 'required|in:add,remind,reschedule,search,list,clarify',
             'text' => ['required_unless:action,list', 'nullable', 'string', 'max:255', 'not_regex:/\p{C}/u'],
             'plan' => ['required_if:action,list', 'nullable', Rule::enum(PlanningDestination::class)],
