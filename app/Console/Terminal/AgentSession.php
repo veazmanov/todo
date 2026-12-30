@@ -2,6 +2,8 @@
 
 namespace App\Console\Terminal;
 
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Laravel\Prompts\Terminal;
@@ -49,11 +51,15 @@ class AgentSession
                     echo TaskShell::clean($preview)."\nSave? [y/N] ";
 
                     return in_array(strtolower(trim((string) fgets(STDIN))), ['y', 'yes'], true);
+                }, function ($label) {
+                    echo TaskShell::clean($label)."\nNew date (YYYY-MM-DD, blank cancels) › ";
+
+                    return (string) fgets(STDIN);
                 });
                 foreach ($lines as $line) {
                     echo TaskShell::clean($line)."\n";
                 }
-            } catch (InvalidArgumentException|ValidationException $error) {
+            } catch (TaskChangedException|TaskUnavailableException|InvalidArgumentException|ValidationException $error) {
                 echo TaskShell::clean($error->getMessage())."\n";
             } catch (RuntimeException $error) {
                 if ($error::class !== RuntimeException::class) {

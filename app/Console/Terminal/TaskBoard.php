@@ -170,6 +170,17 @@ class TaskBoard
         return $restored;
     }
 
+    public function reschedule(Task $task, string $date): void
+    {
+        Validator::make(compact('date'), ['date' => ['date_format:Y-m-d', 'after_or_equal:'.Task::today()]])->validate();
+        $this->change($task, function (Task $current) use ($date) {
+            if (! $current->remind_on) {
+                throw new TaskUnavailableException('Reminder no longer available.');
+            }
+            ($this->save)($current, ['remind_on' => $date]);
+        });
+    }
+
     public function saveNote(Task $task, int $index, string $body): void
     {
         Validator::make(['body' => $body], ['body' => 'string|max:20000'])->validate();

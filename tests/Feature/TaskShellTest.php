@@ -4,6 +4,7 @@ use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\TaskAgent;
 use App\Console\Terminal\TaskBrowser;
 use App\Console\Terminal\TaskShell;
+use App\Exceptions\TaskChangedException;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskReminder;
@@ -72,7 +73,7 @@ test('agent preview uses calendar days, requires confirmation and activates the 
     $proposal = $agent->propose('fake-token', $prompt);
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer fake-token') && $request['messages'][1]['content'] === $prompt);
     $agent->respond($shell, $proposal, function ($preview) {
-        expect($preview)->toContain('2027-01-01', '09:00 Amsterdam', 'check on the VPS logs');
+        expect($preview)->toContain('Fri 1 Jan 2027', '09:00 Amsterdam', 'check on the VPS logs');
 
         return false;
     });
@@ -109,4 +110,57 @@ test('project creation trims names and rejects duplicates only within the curren
         expect(fn () => $shell->run(['project', $name]))->toThrow(ValidationException::class);
     }
     expect($user->openProjects()->sole()->name)->toBe('Gift Ideas');
+});
+
+test('agent asks for a missing day and moves only the confirmed reminder', function () {
+    $this->travelTo(now(Task::TIMEZONE)->setDate(2026, 12, 30));
+    $user = User::factory()->create();
+    $task = $user->inbox()->tasks()->create(['title' => 'Check in to Ryanair flight', 'notes' => 'Keep this', 'remind_on' => '2027-03-01', 'email_reminder' => true]);
+    $task->forceFill(['reminder_sent_at' => now()])->save();
+    User::factory()->create()->inbox()->tasks()->create(['title' => 'Ryanair', 'remind_on' => '2027-03-01']);
+    $agent = new TaskAgent;
+    $shell = new TaskShell($user);
+    Http::fake(['*' => Http::response(['choices' => [['message' => ['content' => '{"action":"reschedule","text":"ryanair","plan":null}']]]])]);
+    $proposal = $agent->propose('fake', 'My Ryanair reminder should be in January not March');
+    $ask = function ($label) {
+        expect($label)->toContain('Check in to Ryanair flight', 'Mon 1 Mar 2027');
+
+        return '2027-01-03';
+    };
+    expect($agent->respond($shell, $proposal, fn () => false, $ask))->toBe(['Cancelled.']);
+    expect($task->fresh()->remind_on)->toBe('2027-03-01');
+    $agent->respond($shell, $proposal, function ($preview) {
+        expect($preview)->toContain('Mon 1 Mar 2027 → Sun 3 Jan 2027', '09:00 Amsterdam');
+
+        return true;
+    }, $ask);
+    $updated = $user->tasks()->sole();
+    expect($updated->id)->toBe($task->id)
+        ->and($updated->notes)->toBe('Keep this')
+        ->and($updated->remind_on)->toBe('2027-01-03')
+        ->and($updated->email_reminder)->toBeTrue()
+        ->and($updated->reminder_sent_at)->toBeNull();
+});
+
+test('agent never guesses between reminders or overwrites a concurrent change', function () {
+    $user = User::factory()->create();
+    $list = $user->inbox();
+    $one = $list->tasks()->create(['title' => 'Flight one', 'remind_on' => '2030-07-01']);
+    $two = $list->tasks()->create(['title' => 'Flight two', 'remind_on' => '2030-07-02']);
+    $shell = new TaskShell($user);
+    $agent = new TaskAgent;
+    Http::fake(['*' => Http::response(['choices' => [['message' => ['content' => '{"action":"reschedule","text":"flight","days":2}']]]])]);
+    $proposal = $agent->propose('fake', 'move flight to day after tomorrow');
+    $never = fn () => throw new LogicException('Unexpected confirmation');
+    expect($agent->respond($shell, $proposal, $never)[0])->toContain('Multiple reminders');
+    $proposal['text'] = 'missing';
+    expect($agent->respond($shell, $proposal, $never)[0])->toContain('No matching');
+    $proposal['text'] = '#'.$two->id;
+    expect(fn () => $agent->respond($shell, $proposal, function () use ($two) {
+        $two->update(['remind_on' => '2031-02-01']);
+
+        return true;
+    }))->toThrow(TaskChangedException::class);
+    expect($two->fresh()->remind_on)->toBe('2031-02-01');
+    expect($one->fresh()->remind_on)->toBe('2030-07-01');
 });

@@ -121,6 +121,11 @@ class TaskShell
         return $matches->sole();
     }
 
+    public function reschedule(Task $task, string $date): void
+    {
+        $this->board->reschedule($task, $date);
+    }
+
     public function capture(string $title, PlanningDestination $plan, ?TodoList $project = null, ?string $date = null): string
     {
         $fields = Validator::make(['title' => trim($title)], ['title' => 'required|string|max:255'])->validate();

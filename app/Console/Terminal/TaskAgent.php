@@ -17,14 +17,17 @@ class TaskAgent
 
     private const INSTRUCTIONS = <<<'PROMPT'
 Interpret one request for a personal task manager. Return only a JSON object with these fields:
-action: "remind", "add", "search", "list", or "clarify".
+action: "reschedule", "remind", "add", "search", "list", or "clarify".
 text: the task title without the command or scheduling phrase, literal search phrase, or a short clarification question.
 plan: "inbox", "today", "this-week", "someday", "maybe". Default inbox. Use today for reminders.
 project: explicit project name only, otherwise null.
 days: integer number of calendar days from today for relative reminders (tomorrow=1, a week=7), otherwise null.
 date: YYYY-MM-DD for an absolute reminder, otherwise null.
-For a reminder give exactly one of days and date. The app emails at 09:00 Amsterdam time starting on the reminder date.
-Use clarify for ambiguous or missing dates, requests for a particular time, recurring reminders, multiple actions, or unsupported requests.
+Use reschedule for changes or corrections to existing reminders. Never create a new reminder for an edit.
+For reschedule, text must be the explicit #ID or a short distinctive literal keyword from the title, e.g. "Ryanair". The app looks it up. Do not invent IDs.
+For reschedule with an unclear or incomplete target date, leave days and date null so the app can ask for the exact date. Example: "my ryanair flight check in reminder should be in Jan not March" means reschedule, text "ryanair", days null, date null. Never guess a day.
+Otherwise give exactly one of days and date for remind or reschedule. The app emails at 09:00 Amsterdam time starting on the reminder date.
+Use clarify for new reminders with ambiguous or missing dates, requests for a particular time, recurring reminders, multiple actions, or unsupported requests.
 Never silently convert an unsupported reminder into an ordinary task. Never claim to have saved anything.
 PROMPT;
 
@@ -52,9 +55,9 @@ PROMPT;
         $content = $response->json('choices.0.message.content');
         $proposal = is_string($content) ? json_decode($content, true) : null;
         $validator = Validator::make(is_array($proposal) ? $proposal : [], [
-            'action' => 'required|in:add,remind,search,list,clarify',
+            'action' => 'required|in:add,remind,reschedule,search,list,clarify',
             'text' => ['required_unless:action,list', 'nullable', 'string', 'max:255', 'not_regex:/\p{C}/u'],
-            'plan' => ['required_if:action,list', Rule::enum(PlanningDestination::class)],
+            'plan' => ['required_if:action,list', 'nullable', Rule::enum(PlanningDestination::class)],
             'project' => ['nullable', 'string', 'max:255', 'not_regex:/\p{C}/u'],
             'days' => 'nullable|integer|min:0|max:36500',
             'date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.$today->toDateString()],
@@ -66,7 +69,7 @@ PROMPT;
         $action = $data['action'];
         $date = $data['date'] ?? null;
         $days = $data['days'] ?? null;
-        if ($action === 'remind') {
+        if ($action === 'remind' || ($action === 'reschedule' && ($date !== null || $days !== null))) {
             if (($date === null) === ($days === null)) {
                 throw new InvalidArgumentException('Give one reminder date.');
             }
@@ -84,9 +87,12 @@ PROMPT;
         ];
     }
 
-    public function respond(TaskShell $shell, array $proposal, callable $confirm): array
+    public function respond(TaskShell $shell, array $proposal, callable $confirm, ?callable $askDate = null): array
     {
         ['action' => $action, 'text' => $text, 'plan' => $plan, 'date' => $date] = $proposal;
+        if ($action === 'reschedule') {
+            return $this->reschedule($shell, $text, $date, $confirm, $askDate);
+        }
         if ($action === 'clarify') {
             return [$text];
         }
@@ -95,11 +101,53 @@ PROMPT;
         }
         $project = $proposal['project'] ? $shell->project($proposal['project']) : null;
         $target = $plan->label((bool) $project).($project ? ' · '.$project->name : '');
-        $preview = $date ? "Email reminder · $date · from 09:00 Amsterdam" : 'New task';
+        $preview = $date ? 'New email reminder · '.self::displayDate($date).' · from 09:00 Amsterdam' : 'New task';
         if (! $confirm("$preview · $target · $text")) {
             return ['Cancelled.'];
         }
 
         return [$shell->capture($text, $plan, $project, $date)];
+    }
+
+    private static function displayDate(string $date): string
+    {
+        return (new \DateTimeImmutable($date))->format('D j M Y');
+    }
+
+    private function reschedule(TaskShell $shell, string $query, ?string $date, callable $confirm, ?callable $askDate): array
+    {
+        $matches = $shell->reminders()->filter(fn (Task $task) => str_starts_with($query, '#')
+            ? $query === '#'.$task->id
+            : mb_stripos($task->title, $query) !== false);
+        if ($matches->isEmpty()) {
+            return ['No matching open reminder. Try the reminder title or #ID. Nothing saved.'];
+        }
+        if ($matches->count() > 1) {
+            return ['Multiple reminders match. Repeat the request with a #ID.', ...$matches->map(TaskShell::describe(...))->values()->all()];
+        }
+        $task = $matches->sole();
+        $label = "#$task->id · $task->title";
+        $from = self::displayDate($task->remind_on);
+        if ($date === null) {
+            if (! $askDate) {
+                return ["$label · $from · Please give an exact date."];
+            }
+            $date = trim($askDate("$label · $from"));
+            if ($date === '') {
+                return ['Cancelled.'];
+            }
+            Validator::make(compact('date'), ['date' => ['date_format:Y-m-d', 'after_or_equal:'.Task::today()]])->validate();
+        }
+        if ($date === $task->remind_on) {
+            return ["$label is already set for $from."];
+        }
+        $to = self::displayDate($date);
+        $email = $task->email_reminder ? 'Email from 09:00 Amsterdam' : 'Email off';
+        if (! $confirm("Reschedule $label · $from → $to · $email")) {
+            return ['Cancelled.'];
+        }
+        $shell->reschedule($task, $date);
+
+        return ["Rescheduled $label · $to"];
     }
 }

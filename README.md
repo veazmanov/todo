@@ -222,3 +222,8 @@ It does not include your task database or conversation history in the prompt.
 The SSH user's token lives in `~/.config/todo/inference-token` (mode 600).
 The agent prompts privately on first use if missing. Server configuration can
 override the token with `HETZNER_INFERENCE_TOKEN` and the model with `TODO_AI_MODEL`.
+
+To change an existing reminder, try `Move my flight reminder to 3 January 2027`.
+The app searches open reminders locally. If several match, repeat the request
+with the task ID, e.g. `Move reminder #42 to 3 January 2027`. If asked for an
+exact date, use `YYYY-MM-DD`. Check the old and new dates and confirm with y.
