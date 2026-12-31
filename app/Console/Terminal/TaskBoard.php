@@ -122,6 +122,27 @@ class TaskBoard
 
             return $task->refresh();
         });
+        return $this->undoableCreation($created);
+    }
+
+    public function duplicate(Task $shown): Task
+    {
+        $created = DB::transaction(function () use ($shown) {
+            $source = $shown->currentForUpdate($this->user);
+            $list = $this->ownedList($source->list);
+            $project = $source->project_id ? $this->ownedList($source->project) : null;
+
+            return ($this->create)($list, [
+                'title' => $source->title,
+                'note_entries' => $source->noteEntries(),
+            ], project: $project, maybe: (bool) $source->maybe_on)->refresh();
+        });
+
+        return $this->undoableCreation($created);
+    }
+
+    private function undoableCreation(Task $created): Task
+    {
         $this->undo = function () use ($created) {
             $task = $created->currentForUpdate($this->user);
             if ($task->subtasks()->exists()) {

@@ -26,7 +26,7 @@ class Renderer
             }
         }
         if ($rows->isNotEmpty()) {
-            $actions += $projects ? ['Enter' => $archive ? 'Inspect' : 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete'];
+            $actions += $projects ? ['Enter' => $archive ? 'Inspect' : 'Open'] : ['l' => 'List', 's' => 'Schedule', 'x' => 'Complete', KeyBindings::COPY => 'Copy'];
         }
         if ($list?->system_key && $rows->count() > 1) {
             $actions['J/K'] = 'Move';

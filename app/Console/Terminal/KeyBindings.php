@@ -40,6 +40,8 @@ final class KeyBindings
 
     public const FORWARD = 'Ctrl+I';
 
+    public const STEPS = ['[' => -10, ']' => 10, 'j' => 1, 'k' => -1];
+
     public const NEXT = 'j';
 
     public const PREVIOUS = 'k';
@@ -53,6 +55,8 @@ final class KeyBindings
     public const RENAME = 'e';
 
     public const NOTES = 'n';
+
+    public const COPY = 'c';
 
     public const COMPLETE = 'x';
 
@@ -120,6 +124,7 @@ final class KeyBindings
             $commands[self::INSERT] = 'Add task';
             if ($selected) {
                 $commands[self::OPEN] = 'Inspect task';
+                $commands[self::COPY] = 'Copy title and notes';
                 if ($planning) {
                     $commands += ['J' => 'Move down', 'K' => 'Move up', 'E' => 'Append to title'];
                 }

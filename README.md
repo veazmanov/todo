@@ -186,6 +186,12 @@ the selected task down or up within its section. Use `o/O` to insert below or
 above and `e/E` to edit from the start or end. Enter saves and continues on
 a new line. Escape saves and exits. Ctrl+C cancels the current line.
 
+Use [ and ] to jump ten rows in board lists, reminders and search results.
+Press `c` on a board task to copy its title and notes into the same list and project.
+The copy starts open without reminders or subtasks. Press `u` to undo.
+In Reminders, press `s` and type `t` for tomorrow or a date in YYYY-MM-DD format.
+A blank answer cancels.
+
 Press Enter to inspect a task. Its project appears beside its title as `#Project`.
 Press `n` to edit the open task’s notes in Vim. To edit a child’s notes, open
 that child with Enter first. Save with `:wq` or discard with `:q!`.

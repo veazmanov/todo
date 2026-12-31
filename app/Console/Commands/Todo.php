@@ -190,8 +190,8 @@ class Todo extends Command
                     if ($key === KeyBindings::QUIT) {
                         return;
                     }
-                    if ($key === KeyBindings::NEXT || $key === KeyBindings::PREVIOUS) {
-                        $cursor += $key === KeyBindings::NEXT ? 1 : -1;
+                    if (isset(KeyBindings::STEPS[$key])) {
+                        $cursor += KeyBindings::STEPS[$key];
 
                         continue;
                     }
@@ -248,6 +248,9 @@ class Todo extends Command
                     } elseif ($row instanceof Task && $list?->system_key && isset(KeyBindings::REORDER[$key])) {
                         $selected = $row->id;
                         $board->reorder($list, $rows, $cursor, KeyBindings::REORDER[$key]);
+                    } elseif ($row instanceof Task && $key === KeyBindings::COPY) {
+                        $selected = $board->duplicate($row)->id;
+                        $message = 'Copied title and notes · u to undo';
                     } elseif ($row instanceof Task && $key === KeyBindings::LINK) {
                         $message = $picker->choose($row, $board->projects(), $board->link(...));
                         $selected = $row->id;

@@ -11,6 +11,7 @@ final class ShortcutGuide
             'R' => 'Refresh the current list',
             'A' => 'AI entry',
             'j/k ↑↓' => 'Select or scroll',
+            '[ ]' => 'Jump ten rows in lists, reminders and search',
             ':' => 'Find and run a command',
             '?' => 'Show this guide',
         ];
@@ -36,6 +37,7 @@ final class ShortcutGuide
             'Tasks' => [
                 'Enter' => 'Inspect the selected task',
                 'o' => 'Add a task. Enter continues, Esc finishes.',
+                'c' => 'Copy title and notes in this list · u undoes',
                 's' => 'Open the schedule menu',
                 'J/K' => 'Reorder within a planning section',
                 'u' => 'Undo one inline edit, reorder, completion or dismissal',
@@ -88,6 +90,7 @@ final class ShortcutGuide
                 'Enter' => 'Inspect the selected task',
                 'n' => 'Edit notes in Vim',
                 'A' => 'Create or reschedule with AI',
+                's' => 'Reschedule to tomorrow or YYYY-MM-DD',
                 'R' => 'Refresh reminders',
                 'q Esc' => 'Return to the board',
             ],

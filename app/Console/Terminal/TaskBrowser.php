@@ -41,7 +41,7 @@ class TaskBrowser
         while (true) {
             $footer = $editor ? 'A AI   R Refresh' : 'R Refresh';
             if ($rows->isNotEmpty()) {
-                $footer = ($editor ? 'n Notes   ' : '').'j/k Select   Enter Inspect   '.$footer;
+                $footer = ($editor ? 's Reschedule   n Notes   ' : '').'j/k Select   Enter Inspect   '.$footer;
             }
             echo $this->renderer->screen($title, $rows, $cursor, $message, ['? Help   q Back   '.$footer],
                 $editor ? 'No open reminders' : 'No matches',
@@ -66,6 +66,29 @@ class TaskBrowser
 
                 continue;
             }
+            if ($editor && $key === KeyBindings::SCHEDULE && $rows->isNotEmpty()) {
+                $task = $rows[$cursor];
+                $date = $this->renderer->ask('Reminder · YYYY-MM-DD or t for tomorrow');
+                if ($date === '') {
+                    $message = 'Reschedule cancelled.';
+
+                    continue;
+                }
+                if ($date === 't') {
+                    $date = now(Task::TIMEZONE)->addDay()->toDateString();
+                }
+                try {
+                    $this->shell->reschedule($task, $date);
+                    $message = "Reminder moved to $date";
+                } catch (ValidationException $error) {
+                    $message = $error->validator->errors()->first();
+
+                    continue;
+                } catch (\App\Exceptions\TaskChangedException|\App\Exceptions\TaskUnavailableException $error) {
+                    $message = $error->getMessage();
+                }
+                $key = KeyBindings::REFRESH;
+            }
             $edit = $editor && $key === KeyBindings::NOTES && $rows->isNotEmpty();
             $inspect = $key === KeyBindings::OPEN && $rows->isNotEmpty();
             if ($inspect || $edit || $key === KeyBindings::REFRESH || ($editor && $key === KeyBindings::AGENT)) {
@@ -83,7 +106,7 @@ class TaskBrowser
                     $cursor = $index;
                 }
             }
-            $cursor = $this->navigate($key, $cursor, $rows->count());
+            $cursor = max(0, min($cursor + (KeyBindings::STEPS[$key] ?? 0), $rows->count() - 1));
         }
     }
 
