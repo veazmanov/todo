@@ -15,11 +15,11 @@ use Laravel\Prompts\Terminal;
 test('navigation and move shortcuts remain distinct and show the selected task context', function () {
     $commands = KeyBindings::commands(false, false, true);
     expect(KeyBindings::VIEWS)->not->toHaveKey('s')
-        ->and(KeyBindings::VIEWS['S'])->toBe(PlanningDestination::Someday)
-        ->and(KeyBindings::VIEWS['w'])->toBe(PlanningDestination::ThisWeek)
+        ->and(KeyBindings::VIEWS['gs'])->toBe(PlanningDestination::Someday)
+        ->and(KeyBindings::VIEWS['gw'])->toBe(PlanningDestination::ThisWeek)
         ->and($commands['si'])->toContain('Inbox')
         ->and(KeyBindings::commands(false, false, true, false, true)['si'])->toContain('Not planned')
-        ->and($commands)->toHaveKeys(['l', 'st', 'sw', 'sm', 'ss', 'x', 'n', 'D', 'u'])
+        ->and($commands)->toHaveKeys(['l', 'st', 'sw', 'sm', 'ss', 'x', 'n', 'dd', 'yy', 'p', 'P', 'cc', 'u'])
         ->and(KeyBindings::commands(false, true, true))->not->toHaveKeys(['st', 'x', 'l']);
 });
 
@@ -27,10 +27,33 @@ test('terminal input aliases preserve both enter keys and clean exits', function
     foreach (["\r", "\n"] as $key) {
         expect(KeyBindings::normalize($key))->toBe(KeyBindings::OPEN);
     }
-    foreach (["\x03", "\x04", false, 'q'] as $key) {
+    foreach (["\x03", false, 'q'] as $key) {
         expect(KeyBindings::normalize($key))->toBe(KeyBindings::QUIT);
     }
 });
+
+test('two-key commands wait for their second key and escape cancels them', function () {
+    $keys = str_split("ddyyccgggtjGg\033");
+    $read = function () use (&$keys) {
+        return array_shift($keys) ?? false;
+    };
+    foreach (['dd', 'yy', 'cc', 'gg', 'gt', 'j', 'G'] as $expected) {
+        expect(KeyBindings::read($read))->toBe($expected);
+    }
+    $cancelled = KeyBindings::read($read);
+    expect(KeyBindings::VIEWS)->not->toHaveKey($cancelled);
+    expect(KeyBindings::moves($cancelled))->toBeFalse();
+    expect(KeyBindings::read($read))->toBe(KeyBindings::QUIT);
+});
+
+test('vim movements stay inside the list', function (string $input, int $cursor, int $expected) {
+    $keys = str_split($input);
+    $key = KeyBindings::read(function () use (&$keys) {
+        return array_shift($keys);
+    });
+    expect(KeyBindings::move($key, $cursor, 25))->toBe($expected);
+    expect(KeyBindings::move($key, 0, 0))->toBe(0);
+})->with([['gg', 12, 0], ['G', 3, 24], ["\x04", 3, 13], ["\x04", 20, 24], ["\x15", 13, 3], ["\x15", 4, 0]]);
 
 test('renderer limits display width and removes terminal controls from user text', function () {
     $renderer = new Renderer(new class extends Terminal
@@ -121,9 +144,9 @@ test('long task titles leave room for the project label and progress on narrow s
 test('navigation shows the exact case of each shortcut beside its label', function () {
     $tabs = (new TerminalFrame(80))->tabs('ideas');
     preg_match_all('/\x1b\[1;4;[0-9;]+m(.)/u', $tabs, $matches);
-    expect($matches[1])->toBe(['t', 'i', 'w', 'p', 'S', 'd', 'r']);
-    expect(KeyBindings::VIEWS['d'])->toBe('ideas');
-    expect(KeyBindings::VIEWS['i'])->toBe(PlanningDestination::Inbox);
+    expect($matches[1])->toBe(['t', 'i', 'w', 'p', 's', 'd', 'r']);
+    expect(KeyBindings::VIEWS['gd'])->toBe('ideas');
+    expect(KeyBindings::VIEWS['gi'])->toBe(PlanningDestination::Inbox);
 });
 
 test('reminders and help remain visible on populated boards at different terminal sizes', function (int $width) {
@@ -147,13 +170,13 @@ test('reminders and help remain visible on populated boards at different termina
     $screen = (new Renderer($terminal))->render($list, collect([$task, $task]), 0, '');
     $plain = preg_replace('/\x1b\[[?;0-9]*[A-Za-z]/', '', $screen);
     expect($plain)->toContain('r Reminders', '? Help');
-    if ($width >= 75) {
-        expect($plain)->toContain('i Inbox', 'S Someday', 'd Ideas', '• w Week');
+    if ($width >= 78) {
+        expect($plain)->toContain('i Inbox', 's Someday', 'd Ideas', '• w Week');
     }
     foreach (explode("\r\n", $plain) as $line) {
         expect(mb_strwidth($line))->toBeLessThan($width);
     }
-})->with([40, 74, 75, 80, 81, 92]);
+})->with([40, 77, 78, 80, 84, 92]);
 
 test('help pages are reachable from an empty list and wrap back to the current view', function () {
     $keys = ["\t", ']', '[', "\033[Z", 'q'];
@@ -170,11 +193,10 @@ test('help pages are reachable from an empty list and wrap back to the current v
     expect(substr_count($screen, 'This view ·'))->toBe(2);
 });
 
-test('only o creates tasks while projects and ideas retain a', function () {
+test('o creates tasks and a appends while projects and ideas add with a', function () {
     foreach ([true, false] as $planning) {
         $commands = KeyBindings::commands(false, false, true, planning: $planning);
-        expect($commands)->not->toHaveKey('a');
-        expect($commands['o'])->toBe('Add task');
+        expect($commands)->toMatchArray(['o' => 'Add task', 'a' => 'Append to title']);
     }
     expect(KeyBindings::commands(false, true, false)['a'])->toBe('New project');
     expect(KeyBindings::commands(true, false, false)['a'])->toBe('Add idea');

@@ -123,7 +123,7 @@ class Todo extends Command
                     $cursor = max(0, min($cursor, $rows->count() - 1));
                     echo $ideaScreen?->render($rows, $cursor, $message) ?? $renderer->render($list, $rows, $cursor, $message, $archive);
                     $message = '';
-                    $key = KeyBindings::normalize($this->key());
+                    $key = KeyBindings::read($this->key(...));
                     $row = $rows->get($cursor);
                     if ($key === '?' || $key === KeyBindings::PALETTE) {
                         $commands = KeyBindings::commands(
@@ -190,17 +190,17 @@ class Todo extends Command
                     if ($key === KeyBindings::QUIT) {
                         return;
                     }
-                    if (isset(KeyBindings::STEPS[$key])) {
-                        $cursor += KeyBindings::STEPS[$key];
+                    if (KeyBindings::moves($key)) {
+                        $cursor = KeyBindings::move($key, $cursor, $rows->count());
 
                         continue;
                     }
-                    $editLine = $list?->system_key && ($key === 'O' || ($row && in_array($key, ['e', 'E'], true)));
+                    $editLine = $list && ($key === 'O' || ($row && in_array($key, KeyBindings::EDIT, true)));
                     if (($list && $key === KeyBindings::INSERT) || $editLine) {
                         $selected = $this->withRawInput(fn ($read) => (new TaskLineInput($renderer, $read))->editList($board, $list, $rows, $cursor, $key));
                         break;
                     }
-                    if ($key === ($ideaScreen ? KeyBindings::IDEA_GO : KeyBindings::GO)) {
+                    if ($key === KeyBindings::GO) {
                         $project = $picker->go();
                         if (! $project) {
                             continue;
@@ -249,8 +249,19 @@ class Todo extends Command
                         $selected = $row->id;
                         $board->reorder($list, $rows, $cursor, KeyBindings::REORDER[$key]);
                     } elseif ($row instanceof Task && $key === KeyBindings::COPY) {
-                        $selected = $board->duplicate($row)->id;
-                        $message = 'Copied title and notes · u to undo';
+                        $board->yank($row);
+                        $message = 'Copied '.$row->title.' · p to paste';
+
+                        continue;
+                    } elseif ($list && in_array($key, [KeyBindings::PUT, KeyBindings::PUT_ABOVE], true)) {
+                        $pasted = $board->put($list, $rows, $cursor, above: $key === KeyBindings::PUT_ABOVE);
+                        if (! $pasted) {
+                            $message = 'Nothing copied yet. Press yy on a task first.';
+
+                            continue;
+                        }
+                        $selected = $pasted->id;
+                        $message = 'Pasted '.$pasted->title.' · u to undo';
                     } elseif ($row instanceof Task && $key === KeyBindings::LINK) {
                         $message = $picker->choose($row, $board->projects(), $board->link(...));
                         $selected = $row->id;
@@ -269,10 +280,6 @@ class Todo extends Command
                     } elseif ($row instanceof Task && $key === KeyBindings::COMPLETE) {
                         $board->complete($row);
                         $message = 'Completed '.$row->title;
-                    } elseif ($row instanceof Task && $key === KeyBindings::RENAME) {
-                        if (($title = $renderer->ask('New title')) !== '') {
-                            $board->rename($row, $title);
-                        }
                     } elseif ($row instanceof Task && $key === KeyBindings::NOTES) {
                         $message = $editor->edit($row);
                     } else {

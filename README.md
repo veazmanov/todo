@@ -112,8 +112,9 @@ directly. The launcher sends log output to stderr. No local database is needed.
 Each highlighted key is case-sensitive. Press `?` for the current shortcuts,
 Tab or right arrow for the next topic, Shift+Tab or left arrow for the previous
 topic, and `j/k` to scroll. Press `q` or Escape to close help.
-Use `r` for Reminders and `R` for Refresh. Use `t` for Today, `i` for Inbox,
-`p` for Projects, `w` for This Week, uppercase `S` for Someday and `d` for Ideas.
+Go to another page with `g` and its letter: `gt` Today, `gi` Inbox, `gw` This Week,
+`gp` Projects, `gs` Someday, `gd` Ideas, `gr` Reminders, `ga` AI entry and `gf` to
+find a project. `R` refreshes. The tab bar shows the letter to press after `g`.
 Press `s` for scheduling options. Subtasks move with their parent.
 
 Press `l` on a task to link it to a project. Type part of its name,
@@ -122,8 +123,8 @@ plan. Linking from Inbox files the task in its project. Unlinking an unplanned
 task returns it to Inbox. Subtasks follow their parent.
 
 Use j/k to navigate, Enter to open
-a project, o to add tasks, e to rename, n to edit a note in remote Vim, x to complete,
-D to dismiss, R to refresh and q to exit. Dismissed tasks stay out of Done
+a project, o to add tasks, n to edit a note in remote Vim, x to complete,
+dd to dismiss, R to refresh and q to exit. Dismissed tasks stay out of Done
 and are purged after 30 days. Dismissal asks for confirmation for tasks with
 subtasks. Press u once to undo the most recent inline insert, rename, reorder, completion or dismissal in this
 terminal session, even from an empty task list. Closing the TUI ends undo history. The task list refreshes
@@ -132,11 +133,11 @@ note save leaves a private temporary draft on the server for recovery.
 
 ### Ideas (terminal only)
 
-Press `d` to open Ideas. Ideas are private and separate from tasks. They do
+Press `gd` to open Ideas. Ideas are private and separate from tasks. They do
 not affect planning lists, reminders or completion counts.
 
 - `a` captures a title. Use `e` to rename and `n` or Enter to edit notes in Vim.
-- `g` replaces comma-separated tags. Enter `-` to remove them.
+- `t` replaces comma-separated tags. Enter `-` to remove them.
 - `/` searches titles, notes, tags and project names. Submit an empty search to clear it.
 - `l` opens the project picker. Use `j` and `k` to select, Enter to link or
   `q` to cancel. Choose No project to unlink.
@@ -181,14 +182,19 @@ search results, reminders and inspectors. Opening a new page clears forward
 history. Tab still cycles choices in pickers and help topics in the guide.
 
 With `todo` pointing to `bin/todo-remote`, run `todo` to open the interactive board.
+Task lists use Vim keys. `gg` and `G` jump to the first and last row, and Ctrl+D
+and Ctrl+U move ten rows. `i` edits a title from the start, `a` from the end and
+`cc` replaces it. `dd` dismisses a task and `u` undoes.
+
 In Inbox, Today, This Week and Someday, use `j/k` to select and `J/K` to move
 the selected task down or up within its section. Use `o/O` to insert below or
-above and `e/E` to edit from the start or end. Enter saves and continues on
+above. Enter saves and continues on
 a new line. Escape saves and exits. Ctrl+C cancels the current line.
 
-Use [ and ] to jump ten rows in board lists, reminders and search results.
-Press `c` on a board task to copy its title and notes into the same list and project.
-The copy starts open without reminders or subtasks. Press `u` to undo.
+Use [ and ] to jump ten rows too, in board lists, reminders and search results.
+Press `yy` to copy a task's title and notes, then `p` or `P` to paste it below or
+above the cursor in any task list. Projects keep their urgency order. The copy
+starts open without reminders or subtasks. Press `u` to undo.
 In Reminders, press `s` and type `t` for tomorrow or a date in YYYY-MM-DD format.
 A blank answer cancels.
 
@@ -197,10 +203,10 @@ Press `n` to edit the open task’s notes in Vim. To edit a child’s notes, ope
 that child with Enter first. Save with `:wq` or discard with `:q!`.
 
 In the inspector, use `j/k` or the arrows to select a subtask. Press `o` to
-insert below, `O` above, `i` to edit at the start, or `A` to append. Enter saves
+insert below, `O` above, `i` to edit at the start, or `a` to append. Enter saves
 each nonblank line immediately and opens the next. Escape saves the current
 nonblank line and returns to normal mode. Ctrl+C cancels the current line.
-Use `e` to rename a subtask. Inside a project, `o` adds tasks in project urgency order.
+Use `cc` to replace a subtask's title. Inside a project, `o` adds tasks in project urgency order.
 
 Use `x` to complete or reopen, `J/K` to move down or up, `dd` to dismiss and
 `u` to undo subtask edits in the current inspector session. Vim has its own
@@ -226,7 +232,7 @@ todo morning
 todo agent
 ```
 
-Press p then a to create and open a project. Press g (G in Ideas) to go to a project.
+Press gp then a to create and open a project. Press gf to go to a project.
 Type a name and press Enter to open the first match. If there is no exact match,
 the final option creates the project. Tab cycles through options and Esc cancels.
 Press `l` on a task or idea and start typing to select or create a project.
@@ -235,7 +241,7 @@ Choose No project to unlink. Changing a task’s project keeps its schedule.
 Press `s` on a task to see scheduling options, then press a second key.
 Use `st` for Today, `sw` for This Week, `sm` for Maybe (if time permits today),
 `ss` for Someday, and `si` to remove scheduling (Inbox or the linked project).
-Escape cancels. Use uppercase `S` to browse Someday. Press `?` for contextual help.
+Escape cancels. Use `gs` to browse Someday. Press `?` for contextual help.
 
 Agenda combines today's appointments from the local `~/.local/bin/dav` with remote tasks.
 Morning adds due reminders and a random commonplace entry. Calendar data stays local.

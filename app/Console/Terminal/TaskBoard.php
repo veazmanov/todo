@@ -24,6 +24,9 @@ class TaskBoard
 {
     private ?\Closure $undo = null;
 
+    /** @var array{title: string, note_entries: array, project_id: ?int}|null */
+    private ?array $register = null;
+
     public function __construct(
         private User $user,
         private CreateTask $create = new CreateTask,
@@ -102,11 +105,34 @@ class TaskBoard
 
     public function insert(TodoList $list, Collection $shown, int $cursor, bool $above, string $title): Task
     {
-        $created = DB::transaction(function () use ($list, $shown, $cursor, $above, $title) {
+        return $this->place($list, $shown, $cursor, $above, ['title' => $this->title($title)]);
+    }
+
+    public function yank(Task $task): void
+    {
+        $this->register = ['title' => $task->title, 'note_entries' => $task->noteEntries(), 'project_id' => $task->project_id];
+    }
+
+    /** Paste the yanked title and notes. Reminders and subtasks are not copied. */
+    public function put(TodoList $list, Collection $shown, int $cursor, bool $above): ?Task
+    {
+        if (! $this->register) {
+            return null;
+        }
+        ['project_id' => $projectId, 'title' => $title, 'note_entries' => $notes] = $this->register;
+        // Inbox tasks have no project, so pasting there leaves the link behind.
+        $project = $projectId && $list->system_key && ! $list->isInbox() ? $this->user->openProjects()->find($projectId) : null;
+
+        return $this->place($list, $shown, $cursor, $above, ['title' => $title, 'note_entries' => $notes], $project);
+    }
+
+    private function place(TodoList $list, Collection $shown, int $cursor, bool $above, array $fields, ?TodoList $project = null): Task
+    {
+        $created = DB::transaction(function () use ($list, $shown, $cursor, $above, $fields, $project) {
             $list = $this->ownedList($list);
             if (! $list->system_key) {
                 // Projects are ordered by urgency, independent of the selected task.
-                return ($this->create)($list, ['title' => $this->title($title)])->refresh();
+                return ($this->create)($list, $fields)->refresh();
             }
             $rows = $this->planningRows($list, $shown);
             $anchor = $shown->get($cursor);
@@ -114,28 +140,13 @@ class TaskBoard
             $section = $rows->filter(fn ($row) => (bool) $row->maybe_on === $maybe);
             $ids = $section->keys()->all();
             $offset = $anchor ? array_search($anchor->id, $ids, true) + ($above ? 0 : 1) : 0;
-            $task = ($this->create)($list, ['title' => $this->title($title)], maybe: $maybe);
+            $task = ($this->create)($list, $fields, project: $project, maybe: $maybe);
             array_splice($ids, $offset, 0, [$task->id]);
             // This Week shifts existing positions when creating at the top.
             $current = $list->openTasks()->whereIn('id', $ids)->get()->keyBy('id');
             (new ReorderRows)($current, $ids);
 
             return $task->refresh();
-        });
-        return $this->undoableCreation($created);
-    }
-
-    public function duplicate(Task $shown): Task
-    {
-        $created = DB::transaction(function () use ($shown) {
-            $source = $shown->currentForUpdate($this->user);
-            $list = $this->ownedList($source->list);
-            $project = $source->project_id ? $this->ownedList($source->project) : null;
-
-            return ($this->create)($list, [
-                'title' => $source->title,
-                'note_entries' => $source->noteEntries(),
-            ], project: $project, maybe: (bool) $source->maybe_on)->refresh();
         });
 
         return $this->undoableCreation($created);

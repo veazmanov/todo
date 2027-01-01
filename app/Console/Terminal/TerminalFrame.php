@@ -54,11 +54,11 @@ final class TerminalFrame
         foreach ($tabs as $id => $label) {
             $style = $id === $section ? self::ACCENT : self::MUTED;
             $labels[] = ($id === $section ? $this->paint($style, '• ') : '')
-                .$this->paint('1;4;38;2;122;218;208', $keys[$id])
+                .$this->paint('1;4;38;2;122;218;208', substr($keys[$id], 1))
                 .$this->paint($style, ' '.$label);
         }
 
-        return implode($this->width >= 77 ? '   ' : '  ', $labels);
+        return $this->paint(self::ACCENT, 'g').'  '.implode($this->width >= 80 ? '   ' : '  ', $labels);
     }
 
     public function rule(): string

@@ -14,17 +14,17 @@ final class TaskLineInput
 
     public function editList(TaskBoard $board, TodoList $list, Collection $rows, int $cursor, string $key): ?int
     {
-        $editing = in_array($key, ['e', 'E'], true);
+        $editing = in_array($key, KeyBindings::EDIT, true);
         $above = $key === 'O';
         $selected = $rows->get($cursor)?->id;
         do {
             $lines = $rows->map(fn ($task) => $task->title.($list->system_key && $task->project ? '  #'.$task->project->name : '').($task->maybe_on ? ' · Maybe' : ''));
             $index = $editing || $above || $rows->isEmpty() ? $cursor : $cursor + 1;
-            if (! $list->system_key) {
+            if (! $list->system_key && ! $editing) {
                 $index = $lines->count();
             }
             $lines->splice($index, $editing ? 1 : 0, ['']);
-            $next = $this->line($lines, $index, $editing ? $rows[$cursor]->title : '', $key === 'E',
+            $next = $this->line($lines, $index, $editing && $key !== 'cc' ? $rows[$cursor]->title : '', in_array($key, ['a', 'A'], true),
                 function ($text) use ($board, $list, $rows, $cursor, $editing, $above, &$selected) {
                     if ($editing) {
                         if ($text !== $rows[$cursor]->title) {

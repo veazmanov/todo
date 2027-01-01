@@ -1,40 +1,82 @@
 <?php
 
-use App\Console\Terminal\KeyBindings;
 use App\Console\Terminal\NoteEditor;
 use App\Console\Terminal\Renderer;
 use App\Console\Terminal\TaskBoard;
 use App\Console\Terminal\TaskBrowser;
+use App\Console\Terminal\TaskLineInput;
 use App\Console\Terminal\TaskShell;
+use App\Enums\PlanningDestination;
 use App\Exceptions\TaskChangedException;
 use App\Models\Task;
 use App\Models\User;
 use Laravel\Prompts\Terminal;
+use Symfony\Component\Process\Process;
 
-test('board copies title and notes without reminders and undoes only the copy', function () {
+test('a yanked task pastes beside the cursor without reminders or subtasks and undo removes only the paste', function (bool $above, array $expected) {
     $user = User::factory()->create();
     $board = new TaskBoard($user);
+    $project = $board->createProject('Essays');
     $source = $user->inbox()->tasks()->create(['title' => 'Draft', 'notes' => 'Outline', 'remind_on' => Task::today()])->refresh();
     $board->addSubtask($source, 'Child');
-    $copy = $board->duplicate($source->fresh());
-    expect($copy->title)->toBe('Draft')
-        ->and($copy->noteEntries())->toBe($source->noteEntries())
-        ->and($copy->remind_on)->toBeNull()
-        ->and($copy->subtasks()->count())->toBe(0)
-        ->and(KeyBindings::commands(false, false, true))->toHaveKey('c');
-    $board->undo();
-    expect($copy->fresh()->trashed())->toBeTrue()->and($source->fresh()->subtasks()->count())->toBe(1);
-});
+    $board->link($source->fresh(), $project->id);
+    $board->yank($source->fresh());
+    $today = $board->planning(PlanningDestination::Today);
+    foreach (['One', 'Two'] as $title) {
+        $board->insert($today, $board->rows($today), $board->rows($today)->count() - 1, false, $title);
+    }
 
-test('undo refuses a concurrently edited copy', function () {
+    $copy = $board->put($today, $board->rows($today), 0, $above);
+
+    expect($board->rows($today)->pluck('title')->all())->toBe($expected)
+        ->and($copy->noteEntries())->toBe($source->noteEntries())
+        ->and($copy->project_id)->toBe($project->id)
+        ->and($copy->remind_on)->toBeNull()
+        ->and($copy->subtasks()->count())->toBe(0);
+    $board->undo();
+    expect($copy->fresh()->trashed())->toBeTrue()
+        ->and($board->rows($today)->pluck('title')->all())->toBe(['One', 'Two'])
+        ->and($source->fresh()->subtasks()->count())->toBe(1);
+})->with(['p' => [false, ['One', 'Draft', 'Two']], 'P' => [true, ['Draft', 'One', 'Two']]]);
+
+test('pasting without a yanked task creates nothing', function () {
     $user = User::factory()->create();
     $board = new TaskBoard($user);
-    $board->add($user->inbox(), 'Task');
-    $copy = $board->duplicate($board->rows($user->inbox())->first());
+    expect($board->put($user->inbox(), collect(), 0, false))->toBeNull()
+        ->and($user->tasks()->count())->toBe(0);
+});
+
+test('undo refuses a concurrently edited paste', function () {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    $inbox = $user->inbox();
+    $board->add($inbox, 'Task');
+    $board->yank($board->rows($inbox)->first());
+    $copy = $board->put($inbox, $board->rows($inbox), 0, false);
     $copy->fresh()->update(['title' => 'Changed']);
     expect(fn () => $board->undo())->toThrow(TaskChangedException::class);
     expect($copy->fresh()->title)->toBe('Changed');
 });
+
+test('titles are edited in place from either end or replaced in every task list', function (string $key, string $title) {
+    $user = User::factory()->create();
+    $board = new TaskBoard($user);
+    foreach ([$user->inbox(), $board->createProject('Essays')] as $list) {
+        $task = $board->insert($list, collect(), 0, false, 'Draft');
+        $keys = str_split("New\033");
+        $input = new TaskLineInput(new Renderer(new Terminal), function () use (&$keys) {
+            return array_shift($keys) ?? false;
+        });
+        ob_start();
+        try {
+            $input->editList($board, $list, $board->rows($list), 0, $key);
+        } finally {
+            ob_end_clean();
+        }
+        expect($board->rows($list)->sole()->title)->toBe($title)
+            ->and($board->rows($list)->sole()->id)->toBe($task->id);
+    }
+})->with([['i', 'NewDraft'], ['a', 'DraftNew'], ['cc', 'New']]);
 
 test('reminders accept tomorrow and cancel blank answers', function (string $answer) {
     $user = User::factory()->create();
@@ -56,7 +98,7 @@ test('reminders accept tomorrow and cancel blank answers', function (string $ans
 })->with(['t', '']);
 
 test('agenda and morning render local calendar data without terminal controls', function () {
-    $calendar = new Symfony\Component\Process\Process([PHP_BINARY, base_path('bin/todo-calendar.php')]);
+    $calendar = new Process([PHP_BINARY, base_path('bin/todo-calendar.php')]);
     $calendar->setInput(json_encode(['events' => [
         ['all_day' => true, 'title' => 'Holiday'],
         ['all_day' => false, 'start' => '2027-01-08T13:15:00+02:00', 'end' => '2027-01-08T14:00:00+02:00',

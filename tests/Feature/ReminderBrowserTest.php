@@ -62,8 +62,8 @@ test('refresh reloads reminders and opens the same task after a new earlier remi
 test('AI, reminders and refresh are available from every main view', function () {
     foreach ([[false, false], [false, true], [true, false]] as [$ideas,$projects]) {
         $commands = KeyBindings::commands($ideas, $projects, false);
-        expect($commands['A'])->toBe('AI entry');
-        expect($commands['r'])->toBe('Open reminders');
+        expect($commands['ga'])->toBe('AI entry');
+        expect($commands['gr'])->toBe('Open reminders');
         expect($commands['R'])->toBe('Refresh');
     }
 });

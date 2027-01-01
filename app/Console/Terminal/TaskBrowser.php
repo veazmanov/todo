@@ -2,6 +2,8 @@
 
 namespace App\Console\Terminal;
 
+use App\Exceptions\TaskChangedException;
+use App\Exceptions\TaskUnavailableException;
 use App\Models\Idea;
 use App\Models\Task;
 use App\Models\TodoList;
@@ -39,7 +41,7 @@ class TaskBrowser
         $cursor = min($position, max(0, $rows->count() - 1));
         $message = '';
         while (true) {
-            $footer = $editor ? 'A AI   R Refresh' : 'R Refresh';
+            $footer = $editor ? 'ga AI   R Refresh' : 'R Refresh';
             if ($rows->isNotEmpty()) {
                 $footer = ($editor ? 's Reschedule   n Notes   ' : '').'j/k Select   Enter Inspect   '.$footer;
             }
@@ -47,7 +49,7 @@ class TaskBrowser
                 $editor ? 'No open reminders' : 'No matches',
                 $editor ? $this->reminderLabels() : TaskShell::describe(...));
             $message = '';
-            $key = KeyBindings::normalize(($this->readKey)());
+            $key = KeyBindings::read($this->readKey);
             if ($key === KeyBindings::BACK) {
                 $this->history->remember(fn () => $this->results($title, $load, $editor, $cursor));
 
@@ -84,7 +86,7 @@ class TaskBrowser
                     $message = $error->validator->errors()->first();
 
                     continue;
-                } catch (\App\Exceptions\TaskChangedException|\App\Exceptions\TaskUnavailableException $error) {
+                } catch (TaskChangedException|TaskUnavailableException $error) {
                     $message = $error->getMessage();
                 }
                 $key = KeyBindings::REFRESH;
@@ -106,7 +108,7 @@ class TaskBrowser
                     $cursor = $index;
                 }
             }
-            $cursor = max(0, min($cursor + (KeyBindings::STEPS[$key] ?? 0), $rows->count() - 1));
+            $cursor = KeyBindings::move($key, $cursor, $rows->count());
         }
     }
 
@@ -128,17 +130,6 @@ class TaskBrowser
 
             return [$task->title, $heading, $date <= $today, $task->project?->name];
         };
-    }
-
-    private function navigate(string $key, int $cursor, int $count): int
-    {
-        $step = match ($key) {
-            KeyBindings::NEXT, "\033[B" => 1,
-            KeyBindings::PREVIOUS, "\033[A" => -1,
-            default => 0,
-        };
-
-        return max(0, min($cursor + $step, $count - 1));
     }
 
     public function schedule(Task $task): ?string
@@ -170,7 +161,7 @@ class TaskBrowser
             $heading = $name.' · '.($page + 1).'/'.count($pages);
             echo $this->renderer->screen($heading, $lines, $cursor, '',
                 ['Tab Next   q Back   j/k Scroll   [ ] Previous / next'], '', fn ($line) => $line);
-            $key = KeyBindings::normalize(($this->readKey)());
+            $key = KeyBindings::read($this->readKey);
             if (in_array($key, ['q', '?', KeyBindings::BACK, KeyBindings::OPEN, "\033"], true)) {
                 return;
             }
@@ -179,7 +170,7 @@ class TaskBrowser
                 $page = ($page + $step + count($pages)) % count($pages);
                 $cursor = 0;
             } else {
-                $cursor = $this->navigate($key, $cursor, $lines->count());
+                $cursor = KeyBindings::move($key, $cursor, $lines->count());
             }
         }
     }
@@ -205,12 +196,12 @@ class TaskBrowser
         while (true) {
             $child = $targets[$cursor] ?? null;
             $footer = $child
-                ? ($child->isComplete() ? 'x Reopen' : 'x Complete').'   i/A Edit   Enter Open   u Undo'
+                ? ($child->isComplete() ? 'x Reopen' : 'x Complete').'   i/a Edit   Enter Open   u Undo'
                 : 'o Add subtask   j/k Scroll   q Back';
             echo $this->renderer->screen('Inspector', $lines, $cursor, $message,
                 ['NORMAL   o/O Insert   n Notes   ? Help   q Back', $footer], '', fn ($line) => $line);
             $message = '';
-            $key = KeyBindings::normalize(($this->readKey)());
+            $key = KeyBindings::read($this->readKey);
             if ($key === KeyBindings::BACK) {
                 $this->rememberInspector($row, $cursor);
 
@@ -232,7 +223,7 @@ class TaskBrowser
                     $this->help([], 'Subtasks');
 
                     continue;
-                } elseif (in_array($key, ['o', 'O'], true) || ($child && in_array($key, ['i', 'A'], true))) {
+                } elseif (in_array($key, ['o', 'O'], true) || ($child && in_array($key, KeyBindings::EDIT, true))) {
                     $edit = fn (Closure $read) => $this->insertMode($row, $child, $key, $edits, $read);
                     $selected = $this->withRawInput ? ($this->withRawInput)($edit) : $edit($this->readKey);
                 } elseif ($key === 'u') {
@@ -246,18 +237,9 @@ class TaskBrowser
                     $message = 'Undone.';
                 } elseif ($child && $key === KeyBindings::COMPLETE) {
                     $edits->toggle($child);
-                } elseif ($child && $key === KeyBindings::RENAME) {
-                    $name = $this->renderer->ask('New title');
-                    if ($name === '') {
-                        continue;
-                    }
-                    $edits->rename($child, $name);
                 } elseif ($child && isset(KeyBindings::REORDER[$key])) {
                     $edits->move($child, KeyBindings::REORDER[$key]);
-                } elseif ($child && $key === 'd') {
-                    if (! $this->renderer->confirmDismissKey($this->readKey)) {
-                        continue;
-                    }
+                } elseif ($child && $key === KeyBindings::DISMISS) {
                     $nested = $child->subtasks()->exists();
                     if ($nested && $this->renderer->ask('Dismiss subtask and all its children?', 'y confirms') !== 'y') {
                         continue;
@@ -268,7 +250,7 @@ class TaskBrowser
                     $this->inspect($child);
                     $row->load('subtasks');
                 } else {
-                    $cursor = $this->navigate($key, $cursor, $lines->count());
+                    $cursor = KeyBindings::move($key, $cursor, $lines->count());
 
                     continue;
                 }
@@ -286,7 +268,7 @@ class TaskBrowser
     private function insertMode(Task $parent, ?Task $child, string $key, SubtaskEdits $edits, Closure $read): ?int
     {
         $input = new TaskLineInput($this->renderer, $read);
-        $editing = in_array($key, ['i', 'A'], true);
+        $editing = in_array($key, KeyBindings::EDIT, true);
         $above = $key === 'O';
         do {
             [$lines,$targets] = $this->taskLines($parent);
@@ -298,7 +280,7 @@ class TaskBrowser
                 $index = $indexes ? ($above ? $indexes[0] : end($indexes) + 1) : $lines->count();
                 $lines->splice($index, 0, ['']);
             }
-            $next = $input->line($lines, $index, $editing ? $child->title : '', $key === 'A',
+            $next = $input->line($lines, $index, $editing && $key !== 'cc' ? $child->title : '', in_array($key, ['a', 'A'], true),
                 function ($text) use ($edits, &$child, $editing, $above, $parent) {
                     if ($editing) {
                         if ($text !== $child->title) {
@@ -327,7 +309,7 @@ class TaskBrowser
         $cursor = min($cursor, max(0, $lines->count() - 1));
         while (true) {
             echo $this->renderer->screen($title, $lines, $cursor, '', ['? Help   j/k Scroll   Enter or q Back'], '', fn ($line) => $line);
-            $key = KeyBindings::normalize(($this->readKey)());
+            $key = KeyBindings::read($this->readKey);
             if ($key === '?') {
                 $this->help(['j/k' => 'Scroll read-only details', 'Enter' => 'Back', 'q' => 'Back'], 'Inspector');
 
@@ -341,7 +323,7 @@ class TaskBrowser
             if (in_array($key, [KeyBindings::OPEN, KeyBindings::QUIT, "\033"], true)) {
                 return;
             }
-            $cursor = $this->navigate($key, $cursor, $lines->count());
+            $cursor = KeyBindings::move($key, $cursor, $lines->count());
         }
     }
 
@@ -436,7 +418,7 @@ class TaskBrowser
             if ($key === "\t") {
                 $cursor = ($cursor + 1) % max(1, $matches->count());
             } elseif (in_array($key, ["\033[A", "\033[B"], true)) {
-                $cursor = $this->navigate($key, $cursor, $matches->count());
+                $cursor = KeyBindings::move(KeyBindings::normalize($key), $cursor, $matches->count());
             } elseif (in_array($key, ["\x7f", "\x08"], true)) {
                 $query = mb_substr($query, 0, -1);
                 $cursor = 0;

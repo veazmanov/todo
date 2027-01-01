@@ -37,9 +37,9 @@ class IdeaScreen
 
         $actions = $this->archive ? ['Z' => 'Active'] : ['a' => 'Add idea'];
         if ($rows->isNotEmpty()) {
-            $actions += ['g' => 'Tags', 'l' => 'Link'];
+            $actions += [KeyBindings::TAGS => 'Tags', 'l' => 'Link'];
         }
-        $actions += ['G' => 'Go to', KeyBindings::AGENT => 'AI', KeyBindings::REMINDERS => 'Reminders', '?' => 'Help', 'q' => 'Quit'];
+        $actions += [KeyBindings::GO => 'Go to', KeyBindings::AGENT => 'AI', KeyBindings::REMINDERS => 'Reminders', '?' => 'Help', 'q' => 'Quit'];
 
         return $this->renderer->screen($title, $rows, $cursor, $message, $actions,
             $this->search !== '' ? 'No matches' : ($this->archive ? 'No archived ideas' : 'No ideas yet'),

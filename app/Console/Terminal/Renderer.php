@@ -31,7 +31,7 @@ class Renderer
         if ($list?->system_key && $rows->count() > 1) {
             $actions['J/K'] = 'Move';
         }
-        $actions += ['g' => 'Go to', KeyBindings::AGENT => 'AI', KeyBindings::REMINDERS => 'Reminders', '?' => 'Help', 'q' => 'Quit'];
+        $actions += [KeyBindings::GO => 'Go to', KeyBindings::AGENT => 'AI', KeyBindings::REMINDERS => 'Reminders', '?' => 'Help', 'q' => 'Quit'];
 
         return $this->screen($title, $rows, $cursor, $message, $actions, $list ? 'No open tasks' : ($archive ? 'No archived projects' : 'No open projects'), function ($row) use ($list) {
             if ($row instanceof TodoList) {
@@ -55,7 +55,7 @@ class Renderer
         $height = max(1, $this->terminal->lines());
         $frame = new TerminalFrame(max(4, $this->terminal->cols() - 4));
         $lines = [$frame->heading($title)];
-        if ($section && $height >= 8 && $frame->width >= 71) {
+        if ($section && $height >= 8 && $frame->width >= 74) {
             $lines[] = $frame->tabs($section);
             unset($footer[KeyBindings::REMINDERS]);
         }
@@ -147,13 +147,6 @@ class Renderer
     public function clean(string $value): string
     {
         return mb_strimwidth(preg_replace('/\p{Cc}/u', ' ', $value) ?? '', 0, max(2, $this->terminal->cols() - 1), '…');
-    }
-
-    public function confirmDismissKey(callable $read): bool
-    {
-        echo "\r\033[K  d · press d again to dismiss, Esc to cancel";
-
-        return $read() === 'd';
     }
 
     public function ask(string $label, string $hint = 'blank cancels'): string
